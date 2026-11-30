@@ -5,7 +5,7 @@ type: note
 status: active
 tags: [AI, 知識管理, 閱讀地圖]
 date: 2026-10-30
-updated: 2026-11-23
+updated: 2026-11-30
 ---
 
 # AI 知識分類與閱讀地圖
@@ -23,7 +23,7 @@ updated: 2026-11-23
 | 檢索與資料 | 如何找到來源、保存狀態並回答問題 | [[Learning/ai-systems-engineering/n11-retrieval-and-rag]]、[[Learning/ai-systems-engineering/b06-data-and-state]]、[[Systems/knowledge-persona-agent]] |
 | Agent、Tool、MCP、Skills | 工作規則與執行能力如何分工 | [[Systems/skills-and-tool-boundaries]]、[[Learning/ai-systems-engineering/n02-tool-loop]]、[[Learning/ai-systems-engineering/n03-tool-contract-and-mcp]] |
 | CLI 與桌面工作 | 如何在專案中持續執行並控制範圍 | [[Systems/codexrules-agent-system]]、[[Learning/ai-systems-engineering/n09-hermes-and-cli]]、[[Systems/safe-system-operations-with-agents]] |
-| API、Schema 與自動化 | 如何讓資料與動作有可驗證契約 | [[Systems/structured-output-validation]]、[[Learning/ai-systems-engineering/b04-http-json-api]]、[[Learning/ai-systems-engineering/n04-workflow-and-parallelism]]、[[Learning/ai-systems-engineering/n08-persistent-agent]] |
+| API、Schema 與自動化 | 如何讓資料與動作有可驗證契約 | [[Systems/structured-output-validation]]、[[Systems/automation-write-recovery]]、[[Learning/ai-systems-engineering/b04-http-json-api]]、[[Learning/ai-systems-engineering/n04-workflow-and-parallelism]]、[[Learning/ai-systems-engineering/n08-persistent-agent]] |
 | Git、Docker 與部署 | 如何保存版本、啟動服務與驗收交付 | [[Learning/ai-systems-engineering/b03-environment-and-git]]、[[Learning/ai-systems-engineering/n10-api-and-container]]、[[Learning/ai-systems-engineering/p04-deployment-and-gpu]] |
 | 評估、資安與隱私 | 如何判斷結果及權限是否正確 | [[Learning/ai-systems-engineering/n13-evaluation-and-traces]]、[[Learning/ai-systems-engineering/n06-identity-and-approval]]、[[Learning/ai-systems-engineering/p07-security-and-operations]] |
 | AI 影音與音樂 | 如何從生成素材走到可交付作品 | [[Projects/Creative/video-production-workflow]]、[[Learning/suno-studio-album-production]] |
@@ -45,7 +45,7 @@ updated: 2026-11-23
 
 2026-11-23 增修 [[Learning/ai-systems-engineering/az05-vision-and-extraction]]，補上圖表讀值、來源定位、欄位狀態及停止條件的合成測試設計。尚未做模型效能實測。
 
-後續仍需補強語音辨識的失敗案例，以及排程寫入的可靠性，以去重、限額、斷線與重跑測試建立完整實作文章。
+2026-11-30 補上 [[Systems/automation-write-recovery]]，以公告發布為例區分限額、去重與讀回，並列出斷線重跑的驗收案例。後續仍需補強語音辨識的失敗案例。
 
 ## 維護方式
 

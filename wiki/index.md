@@ -1,6 +1,6 @@
 # Kainnne 知識庫索引
 
-> 最後更新：2026-11-29
+> 最後更新：2026-11-30
 
 這裡整理我的作品、知識系統、學習紀錄與工作方法。專案頁優先呈現成果、功能、限制與下一步；實作細節仍以各專案 repository 為準。
 
@@ -77,6 +77,7 @@
 
 ## 系統與方法
 
+- [[Systems/automation-write-recovery]] — 用操作 ID、每週限額與讀回證據避免重複發布
 - [[Systems/ai-knowledge-map]] — AI 知識分類與閱讀地圖，整合既有課程、工作方法與結構化輸出驗證
 
 - [[Systems/ai-document-delivery]] — 保留定稿與圖表來源，配對檢查可編輯文件與 PDF 的實際成品
