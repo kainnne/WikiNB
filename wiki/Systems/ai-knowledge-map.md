@@ -5,7 +5,7 @@ type: note
 status: active
 tags: [AI, 知識管理, 閱讀地圖]
 date: 2026-10-30
-updated: 2026-11-30
+updated: 2026-12-07
 ---
 
 # AI 知識分類與閱讀地圖
@@ -45,7 +45,9 @@ updated: 2026-11-30
 
 2026-11-23 增修 [[Learning/ai-systems-engineering/az05-vision-and-extraction]]，補上圖表讀值、來源定位、欄位狀態及停止條件的合成測試設計。尚未做模型效能實測。
 
-2026-11-30 補上 [[Systems/automation-write-recovery]]，以公告發布為例區分限額、去重與讀回，並列出斷線重跑的驗收案例。後續仍需補強語音辨識的失敗案例。
+2026-11-30 補上 [[Systems/automation-write-recovery]]，以公告發布為例區分限額、去重與讀回，並列出斷線重跑的驗收案例。
+
+2026-12-07 增修 [[Learning/ai-systems-engineering/az04-text-and-speech]]，補上否定詞、數字、修正語句與重疊語音的失敗案例，並區分錯誤率、關鍵欄位及停止條件。案例屬測試設計，尚未做模型效能實測。
 
 ## 維護方式
 
