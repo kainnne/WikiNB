@@ -1,6 +1,6 @@
 import { loadWikiPages, buildRelevantCorpus, retrievalQuestion, requestsExpandedDetail } from './index.js';
 import { buildVisitorSystemPrompt, visitorIntent, shouldOfferContact } from './visitor-policy.js';
-import { isKaineScopeQuestion, prefersEnglish, ensureCollaborationContact } from './chat-policy.js';
+import { collaborationEmailFor, isKaineScopeQuestion, prefersEnglish, ensureCollaborationContact } from './chat-policy.js';
 import { canonicalizeWikiLinks } from './wiki-excerpts.js';
 
 export const MODEL = 'gpt-5.4-mini';
@@ -160,7 +160,8 @@ async function chat(request, env) {
   let answer = extractAnswer(data);
   if (!answer) return fail('empty_answer', 502);
   answer = canonicalizeWikiLinks(answer, corpus);
-  if (shouldOfferContact(message, history)) answer = ensureCollaborationContact(answer, english);
+  const email = collaborationEmailFor(message, history);
+  if (shouldOfferContact(message, history, email)) answer = ensureCollaborationContact(answer, english, email);
   return json({ ok: true, kind: 'answer', answer, incomplete: data.status === 'incomplete' });
 }
 

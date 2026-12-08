@@ -19,5 +19,5 @@ for (const question of ['KCIS AI 導航有哪些功能？', '請介紹 Kaine 的
   assert.ok(!corpus.includes('RETIRED_SCHOOL_DETAIL'), `Stale data cannot reenter AI context: ${question}`);
   assert.ok(corpus.includes('PUBLIC_EMPLOYMENT_BACKGROUND'), 'Public career background remains eligible');
 }
-assert.match(readFileSync('wiki/AboutMe/work-with-kaine.md', 'utf8'), /我目前主要負責康橋國際學校的 AI 導入與教育訓練/);
+assert.match(readFileSync('wiki/AboutMe/work-with-kaine.md', 'utf8'), /在康橋國際學校擔任數位教學工程師，負責 AI 導入與教育訓練/);
 console.log('OK: KCIS routes, random discovery and stale AI retrieval are hidden; employment remains');

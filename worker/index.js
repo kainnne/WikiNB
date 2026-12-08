@@ -4,6 +4,7 @@ import { generatePrivateStudy } from './private-study-model.js';
 import { selectWikiExcerpt, canonicalizeWikiLinks } from './wiki-excerpts.js';
 import { buildVisitorSystemPrompt, visitorIntent, shouldOfferContact } from './visitor-policy.js';
 import {
+  collaborationEmailFor,
   ensureCollaborationContact,
   isKaineScopeQuestion,
   outOfScopeMessage,
@@ -529,9 +530,15 @@ function pageRelevance(page, terms) {
 const PROJECT_OVERVIEW_SLUG = 'Projects/project-overview';
 const SINGLE_REPRESENTATIVE_PROJECT_SLUG = 'Projects/Products/kainnne-lumareader';
 const COLLABORATION_SLUG = 'AboutMe/work-with-kaine';
+const CURRENT_FOCUS_SLUG = 'AboutMe/current-focus';
 
 const BROAD_PROFILE_PRIORITY_SLUGS = [
+  CURRENT_FOCUS_SLUG,
+  'Projects/Products/zwy-tech',
   PROJECT_OVERVIEW_SLUG,
+  'Projects/Workflow/loop-engineering',
+  'Projects/Products/airlock',
+  'Projects/Products/zwy-compute-platform',
   'AboutMe/03-ai-and-data',
   'AboutMe/02-software-development',
   'AboutMe/04-collaboration-and-workstyle',
@@ -601,7 +608,7 @@ function requestsExpandedDetail(text) {
 }
 
 function retrievalQuestion(message, history) {
-  if (findDiscoveryTopic(message) || !Array.isArray(history) || history.length === 0) return message;
+  if (!Array.isArray(history) || history.length === 0 || findDiscoveryTopic(message) || visitorIntent(message) === 'introduction') return message;
   const needsContext = requestsExpandedDetail(message) || String(message || '').length <= 80;
   if (!needsContext) return message;
   const recentContext = history
@@ -641,6 +648,9 @@ function buildRelevantCorpus(pages, question, maxChars = 6500, intent = visitorI
 
   const discovery = findDiscoveryTopic(question);
   if (discovery) add(findBySlug(discovery.slug));
+  if (discovery?.id === 'about') {
+    BROAD_PROFILE_PRIORITY_SLUGS.forEach((slug) => add(findBySlug(slug)));
+  }
   if (discovery?.id === 'interview') {
     add(findBySlug('AboutMe/interview-thinking-snapshot-2026-09'));
   }
@@ -960,8 +970,9 @@ async function chat(request, env) {
   if (finishReason === 'MAX_TOKENS') {
     answer += '\n\n> 回答已達單次輸出上限；若內容不完整，請指定要接續的部分。';
   }
-  if (shouldOfferContact(message, history)) {
-    answer = ensureCollaborationContact(answer, english);
+  const email = collaborationEmailFor(message, history);
+  if (shouldOfferContact(message, history, email)) {
+    answer = ensureCollaborationContact(answer, english, email);
   }
 
   await recordDailyUsage(env, usageIdentity, usage.day, consumedTokens);

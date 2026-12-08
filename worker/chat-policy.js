@@ -1,5 +1,7 @@
+import { findDiscoveryTopic } from './discovery-topics.js';
+
 const KNOWN_KAINE_TOPICS =
-  /\b(?:kaine|kainnne|wikinb|lumareader|scopecut|codexrules|agents\s+cli|kainnne\s+geo|geo\s+automation|kuse)\b|朱璽|康橋|AI\s*(?:導入|教育訓練)/iu;
+  /\b(?:kaine|kainnne|wikinb|lumareader|scopecut|codexrules|agents\s+cli|kainnne\s+geo|geo\s+automation|kuse|zwy|airlock|loop engineering)\b|朱璽|哲威揚|康橋|AI\s*(?:導入|教育訓練)/iu;
 
 const FIRST_PERSON_PUBLIC_PROFILE =
   /(?:你是誰|介紹(?:一下)?你(?:自己)?|你(?:本人|自己)?(?:目前|現在)?在做什麼|你(?:會|擅長|懂|能做)什麼|你的?(?:公開)?(?:專案|作品|經歷|履歷|背景|技能|能力|工作|職涯|研究|音樂|創作|網站|wiki|筆記|合作|服務|技術)|who are you|introduce yourself|your (?:projects?|work|experience|background|skills?|music|research|website)|what (?:are you working on|have you built|do you do|can you do))/iu;
@@ -65,11 +67,29 @@ export function outOfScopeMessage(english = false) {
     : '為了保留助手的可用額度，我可能無法回答與 Kaine 工作無關的請求 🙏';
 }
 
-export function ensureCollaborationContact(answer, english = false) {
+const KAINE_EMAIL = 'ryanzhu@kainnne.com';
+export const ZWY_EMAIL = 'zheweiyang1999@gmail.com';
+const ZWY_TOPICS = new Set(['company', 'airlock', 'localAi', 'platform', 'loop', 'training', 'contact']);
+
+export function collaborationEmailFor(message, history = []) {
+  const recentQuestions = history.slice(-4).filter(turn => turn?.role === 'user').reverse().map(textOf);
+  for (const question of [message, ...recentQuestions]) {
+    const topic = findDiscoveryTopic(question);
+    if (ZWY_TOPICS.has(topic?.id) || /公司信箱|company (?:email|inbox)/iu.test(question)) return ZWY_EMAIL;
+    if (topic || KNOWN_KAINE_TOPICS.test(question) || /個人信箱|personal (?:email|inbox)/iu.test(question)) return KAINE_EMAIL;
+  }
+  return KAINE_EMAIL;
+}
+
+export function ensureCollaborationContact(answer, english = false, email = KAINE_EMAIL) {
   const text = String(answer || '').trim();
-  if (/ryanzhu@kainnne\.com/i.test(text)) return text;
+  if (text.toLowerCase().includes(email)) return text;
+  if (email === ZWY_EMAIL) {
+    const contact = english ? `Contact ZWY TECH at ${email}.` : `可以寄信到 ${email}，與哲威揚科技討論合作。`;
+    return `${text}\n\n${contact}`.trim();
+  }
   const contact = english
-    ? 'To discuss the project with Kaine, email ryanzhu@kainnne.com.'
-    : '如果想和 Kaine 進一步討論這個專案，可以直接寄信到 ryanzhu@kainnne.com。';
+    ? `To discuss the project with Kaine, email ${email}.`
+    : `如果想和 Kaine 進一步討論這個專案，可以直接寄信到 ${email}。`;
   return `${text}\n\n${contact}`.trim();
 }

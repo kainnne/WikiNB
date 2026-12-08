@@ -8,10 +8,13 @@ import { visitorIntent } from '../worker/visitor-policy.js';
 import { GEMINI_TOPICS } from '../src/scripts/gemini-onboarding.js';
 import { DISCOVERY_TOPICS, drawDiscoveryTopics, discoveryQuestion, findDiscoveryTopic } from '../worker/discovery-topics.js';
 
-assert.deepEqual(GEMINI_TOPICS, ['about', 'automation', 'knowledge', 'learning', 'website'], 'Keep the five original entry points');
+assert.deepEqual(new Set(GEMINI_TOPICS), new Set(DISCOVERY_TOPICS.map(topic => topic.id)), 'Every suggested topic has a published source');
 const hub = 'Projects/Workflow/ai-interview-self-observation';
 const snapshot = 'AboutMe/interview-thinking-snapshot-2026-09';
-const pages = [hub, snapshot, 'Projects/project-overview', 'AboutMe/03-ai-and-data', 'AboutMe/02-software-development', 'AboutMe/04-collaboration-and-workstyle'].map(slug => {
+const currentFocus = 'AboutMe/current-focus';
+const company = 'Projects/Products/zwy-tech';
+const topicSlugs = DISCOVERY_TOPICS.map(topic => topic.slug);
+const pages = [...new Set([hub, snapshot, ...topicSlugs, 'Projects/project-overview', 'AboutMe/03-ai-and-data', 'AboutMe/02-software-development', 'AboutMe/04-collaboration-and-workstyle'])].map(slug => {
   const { data, content } = matter(readFileSync(new URL(`../wiki/${slug}.md`, import.meta.url), 'utf8'));
   return { slug, ...data, ...indexWikiSections(content) };
 });
@@ -27,6 +30,38 @@ assert.equal(fenced.sections.length, 3, 'Code-fence headings are not sections');
 assert.equal(fenced.sections.at(-1).heading, 'Main / Real / Child');
 assert.equal(selectWikiExcerpt({bodyText:'Legacy text',sections:[]},['text'],1300),'Legacy text');
 assert.equal(selectWikiExcerpt({bodyText:'Legacy text',sections:[{start:-1,end:999}]},['text'],1300),'Legacy text');
+
+for (const query of ['請介紹 Kaine', 'Kaine 目前在做什麼？', 'Who is Kaine?', 'What is Kaine working on?', discoveryQuestion(DISCOVERY_TOPICS.find(t => t.id === 'about'))]) {
+  assert.equal(retrievalQuestion(query, [{ role: 'user', content: 'AirLock 是什麼？' }]), query);
+  const corpus = buildRelevantCorpus(pages, query);
+  assert.ok(corpus.startsWith(`\n---\n筆記：${currentFocus}`), query);
+  assert.ok(corpus.includes(`筆記：${company}`), query);
+  assert.ok(corpus.length <= 6500);
+}
+for (const [query, id] of [
+  ['哲威揚科技提供哪些服務？', 'company'],
+  ['How does ZWY TECH use AirLock?', 'airlock'],
+  ['哲威揚的 GB10 算力平台有哪些功能？', 'platform'],
+  ['企業怎麼導入地端 AI？', 'localAi'],
+  ['What is Loop Engineering?', 'loop'],
+]) {
+  const topic = DISCOVERY_TOPICS.find(topic => topic.id === id);
+  assert.ok(buildRelevantCorpus(pages, query).startsWith(`\n---\n筆記：${topic.slug}`), query);
+}
+
+// Verify the public links survive Markdown-to-text indexing in both languages.
+for (const [id, expected] of [
+  ['contact', ['https://zwy.tw', 'zheweiyang1999@gmail.com']],
+  ['platform', ['https://platform.zwy.tw']],
+  ['portfolio', ['https://kainnne.com/works/']],
+  ['airlock', ['NVIDIA GB10', '新北特別獎']],
+]) {
+  const topic = DISCOVERY_TOPICS.find(item => item.id === id);
+  for (const english of [false, true]) {
+    const corpus = buildRelevantCorpus(pages, discoveryQuestion(topic, english));
+    for (const fact of expected) assert.ok(corpus.includes(fact), `${id}: missing ${fact}`);
+  }
+}
 
 for (const query of ['請介紹 Kaine 的模擬面試專案', '我想了解你的模擬面試', '模拟面试', 'Tell me about Kaine’s mock interview']) {
   assert.equal(visitorIntent(query),'project');

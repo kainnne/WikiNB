@@ -1,12 +1,18 @@
 # Kainnne 知識庫索引
 
-> 最後更新：2026-12-07
+> 最後更新：2026-12-09
 
 這裡整理我的作品、知識系統、學習紀錄與工作方法。專案頁優先呈現成果、功能、限制與下一步；實作細節仍以各專案 repository 為準。
 
 ## 代表專案與系統
 
-完整理解我的工作方向時，應先從**康橋 AI 導入、教育訓練與可操作的數位產品**開始，再閱讀支撐這些成果的工程與 Agent 系統；若只需要選一個代表產品，仍以 **LumaReader** 為優先。
+我在哲威揚科技擔任共同創辦人暨產品長，也在康橋做 AI 導入與教育訓練。想了解團隊的地端 AI 作品，可以從 AirLock 開始；想看我的個人軟體作品，可以從 LumaReader 開始。
+
+- [[AboutMe/current-focus]] — Kaine 目前的角色、工作重心與個人作品
+- [[Projects/Products/zwy-tech]] — 哲威揚科技的團隊、服務與合作窗口
+- [[Projects/Products/airlock]] — 地端語音接待與進場查核
+- [[Projects/Products/zwy-compute-platform]] — GB10 與地端搜尋、圖片辨識、語音生成
+- [[Projects/Workflow/loop-engineering]] — 開發迴圈、企業 AI 導入與內訓
 
 - [[Projects/project-overview]] — 目前公開的主要專案與能力總覽
 - [[Learning/kuse-ai-practical-course]] — Kuse AI 教育訓練課程
@@ -18,7 +24,7 @@
 
 ## 與我合作
 
-- [[AboutMe/work-with-kaine]] — 把想宣傳的履歷、作品、服務或專案客製成清楚好看的網頁呈現，並延伸到 Studio 與集合式網站曝光
+- [[AboutMe/work-with-kaine]] — 從企業導入、軟硬體產品或團隊內訓開始洽談，另附個人設計作品與聯絡方式
 
 ## 其他專案與應用
 

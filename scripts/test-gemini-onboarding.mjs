@@ -1,14 +1,19 @@
-import { DISCOVERY_TOPICS, drawDiscoveryTopics, discoveryQuestion } from '../worker/discovery-topics.js';
+import { DISCOVERY_TOPICS, drawDiscoveryTopics, discoveryQuestion, findDiscoveryTopic } from '../worker/discovery-topics.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { GEMINI_TOPICS, GEMINI_INITIAL_TOPICS, GEMINI_FOLLOWUPS, withPlainLanguagePreference, prepareVisitorRequest } from '../src/scripts/gemini-onboarding.js';
+import { promptIcon } from '../src/scripts/gemini-prompt-icons.js';
 import { isKaineScopeQuestion } from '../worker/chat-policy.js';
 import { visitorIntent, visitorGuidance, buildVisitorSystemPrompt, shouldOfferContact } from '../worker/visitor-policy.js';
 import workerHandler from '../worker/index.js';
 
-assert.equal(GEMINI_TOPICS[0], 'about');
-assert.equal(GEMINI_TOPICS.includes('build'), false);
-assert.deepEqual(GEMINI_INITIAL_TOPICS, ['automation', 'knowledge', 'learning', 'website']);
+assert.deepEqual(GEMINI_INITIAL_TOPICS, ['company', 'airlock', 'localAi', 'about']);
+assert.deepEqual(new Set(GEMINI_TOPICS), new Set(DISCOVERY_TOPICS.map(topic => topic.id)));
+for (const id of GEMINI_TOPICS) {
+  for (const next of GEMINI_FOLLOWUPS[id]) assert.ok(GEMINI_TOPICS.includes(next), next);
+  assert.ok(GEMINI_FOLLOWUPS[id].length > 0);
+  if (id !== 'about') assert.notEqual(promptIcon(id), promptIcon('about'), `Missing icon for ${id}`);
+}
 
 for (const [question, intent] of [
   ['請介紹 Kaine 的主要專長', 'introduction'],
@@ -39,22 +44,12 @@ assert.match(buildVisitorSystemPrompt('第一人稱筆記', '人資').split('第
 for (const locale of ['zh-TW', 'en']) {
   const strings = JSON.parse(await readFile(new URL(`../src/locales/${locale}.json`, import.meta.url), 'utf8'));
   const preference = strings['gemini.plainPreference'];
-  const questionKeys = new Set();
-  for (const topic of GEMINI_TOPICS) {
-    for (const part of ['title', 'description', 'question']) {
-      assert.ok(strings[`gemini.entry.${topic}.${part}`], `${locale}: ${topic}.${part}`);
-    }
-    questionKeys.add(`gemini.entry.${topic}.question`);
-    for (const choice of GEMINI_FOLLOWUPS[topic]) {
-      const base = GEMINI_TOPICS.includes(choice) ? `gemini.entry.${choice}` : `gemini.next.${choice}`;
-      assert.ok(strings[`${base}.${GEMINI_TOPICS.includes(choice) ? 'title' : 'label'}`]);
-      questionKeys.add(`${base}.question`);
-    }
-  }
-  for (const choice of ['examples', 'prepare']) questionKeys.add(`gemini.next.${choice}.question`);
-  for (const key of questionKeys) {
+  for (const topic of DISCOVERY_TOPICS) {
+    const key = `gemini.entry.${topic.id}.question`;
     const question = strings[key];
     assert.ok(question, `${locale}: ${key}`);
+    assert.equal(discoveryQuestion(topic, locale === 'en'), question);
+    assert.equal(findDiscoveryTopic(question)?.id, topic.id);
     const request = withPlainLanguagePreference(question, preference, question);
     assert.ok(request.startsWith(question), 'Do not invent or replace the visitor’s question');
     assert.ok(request.includes(preference), 'Curated questions must fit with the response guidance');

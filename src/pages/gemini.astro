@@ -158,8 +158,8 @@ import '@fontsource/iansui/latin-400.css';
     renderMarkdownWithMath = mod.renderMarkdownWithMath;
   });
   import { t, getLocale } from '../scripts/i18n.js';
-  import { drawDiscoveryTopics, discoveryQuestion } from '../../worker/discovery-topics.js';
-  import { GEMINI_TOPICS, GEMINI_INITIAL_TOPICS, GEMINI_FOLLOWUPS, prepareVisitorRequest } from '../scripts/gemini-onboarding.js';
+  import { drawDiscoveryTopics } from '../../worker/discovery-topics.js';
+  import { GEMINI_INITIAL_TOPICS, GEMINI_FOLLOWUPS, prepareVisitorRequest } from '../scripts/gemini-onboarding.js';
   import { promptIcon } from '../scripts/gemini-prompt-icons.js';
   import {
     askGuestGemini,
@@ -216,8 +216,7 @@ import '@fontsource/iansui/latin-400.css';
   let activeTopic = '';
   let topicTurns = 0;
   let selectedQuestion = '';
-  let discoveryTopics = [];
-  let showingDiscovery = false;
+  let discoveryTopics = GEMINI_INITIAL_TOPICS;
   /** @type {{role: 'user'|'assistant', content: string}[]} */
   let history = [];
 
@@ -404,8 +403,7 @@ import '@fontsource/iansui/latin-400.css';
     followLatest = true;
     activeTopic = '';
     topicTurns = 0;
-    showingDiscovery = false;
-    discoveryTopics = [];
+    discoveryTopics = GEMINI_INITIAL_TOPICS;
     appendTopicPicker();
     const welcome = appendMessage(t('gemini.welcomeMessage'));
     if (welcome) {
@@ -436,9 +434,8 @@ import '@fontsource/iansui/latin-400.css';
     output.querySelectorAll('.gemini-suggestions, .gemini-next').forEach((node) => node.remove());
     const box = document.createElement('div');
     box.className = 'gemini-suggestions';
-    showingDiscovery = randomize;
     if (randomize) {
-      discoveryTopics = drawDiscoveryTopics(discoveryTopics.map((topic) => topic.id), Math.random, 4);
+      discoveryTopics = drawDiscoveryTopics(discoveryTopics, Math.random, 4).map((topic) => topic.id);
     }
     const examples = document.createElement('div');
     examples.className = 'gemini-choice-grid';
@@ -446,26 +443,11 @@ import '@fontsource/iansui/latin-400.css';
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'gemini-choice gemini-bubble';
-      button.insertAdjacentHTML('afterbegin', promptIcon(randomize ? topic.id : topic));
-      if (randomize) {
-        button.dataset.discovery = topic.id;
-        const label = document.createElement('span');
-        label.className = 'gemini-choice-label';
-        button.appendChild(label);
-        button.addEventListener('click', () => {
-          if (running || !chatInput) return;
-          activeTopic = ''; topicTurns = 0;
-          selectedQuestion = discoveryQuestion(topic, getLocale() === 'en');
-          chatInput.value = selectedQuestion;
-          chatForm?.requestSubmit();
-        });
-        examples.appendChild(button);
-        return;
-      }
+      button.insertAdjacentHTML('afterbegin', promptIcon(topic));
       button.dataset.topic = topic;
       const label = document.createElement('span');
       label.className = 'gemini-choice-label';
-      const key = `gemini.entry.${topic}.title`;
+      const key = `gemini.entry.${topic}.question`;
       label.dataset.i18n = key;
       label.textContent = t(key);
       button.appendChild(label);
@@ -482,7 +464,6 @@ import '@fontsource/iansui/latin-400.css';
     const welcomeLine = output.querySelector('.gemini-welcome');
     if (welcomeLine && output.children.length === 1) output.insertBefore(box, welcomeLine);
     else output.appendChild(box);
-    renderDiscoveryLabels();
     syncConversationControls();
   }
 
@@ -494,19 +475,18 @@ import '@fontsource/iansui/latin-400.css';
     group.setAttribute('role', 'group');
     group.dataset.i18nAria = 'gemini.followupTitle';
     group.setAttribute('aria-label', t('gemini.followupTitle'));
-    const choices = topicTurns === 1 && activeTopic ? GEMINI_FOLLOWUPS[activeTopic] : ['prepare', 'examples'];
+    const choices = topicTurns === 1 && activeTopic ? GEMINI_FOLLOWUPS[activeTopic] : ['contact', 'portfolio'];
     choices.forEach((choice) => {
-      const isTopic = GEMINI_TOPICS.includes(choice);
-      const labelKey = isTopic ? `gemini.entry.${choice}.title` : `gemini.next.${choice}.label`;
-      const questionKey = isTopic ? `gemini.entry.${choice}.question` : `gemini.next.${choice}.question`;
+      const questionKey = `gemini.entry.${choice}.question`;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'gemini-followup';
-      button.dataset.i18n = labelKey;
-      button.textContent = t(labelKey);
+      button.dataset.i18n = questionKey;
+      button.textContent = t(questionKey);
       button.addEventListener('click', () => {
         if (running) return;
-        if (isTopic) { activeTopic = choice; topicTurns = 0; }
+        activeTopic = choice;
+        topicTurns = 0;
         submitChoice(questionKey);
       });
       group.appendChild(button);
@@ -547,16 +527,6 @@ import '@fontsource/iansui/latin-400.css';
       });
     });
     return change;
-  }
-
-  function renderDiscoveryLabels() {
-    if (!showingDiscovery) return;
-    const language = getLocale() === 'en' ? 'en' : 'zh';
-    output?.querySelectorAll('[data-discovery]').forEach((button) => {
-      const topic = discoveryTopics.find((item) => item.id === button.dataset.discovery);
-      if (!topic) return;
-      button.querySelector('.gemini-choice-label').textContent = topic.label[language];
-    });
   }
 
   function openChat(session, { preserveConversation = false } = {}) {
@@ -738,7 +708,6 @@ import '@fontsource/iansui/latin-400.css';
 
   document.addEventListener('wikinb:locale-change', () => {
     if (!isOpenAI) document.title = `${t('gemini.title')} · WikiNB`;
-    renderDiscoveryLabels();
     if (isOpenAI) showOpenAIState(openaiStateKey);
     renderMessageState(authMessage, authMessageState);
     renderMessageState(codeSent, codeSentState);

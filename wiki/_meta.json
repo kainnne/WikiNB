@@ -16,7 +16,7 @@
   },
   "AboutMe/02-software-development": {
     "title": "AI Agent 與軟體開發",
-    "description": "一些替你省下操作與思考時間的數位產品。",
+    "description": "從哲威揚產品長的工作、Works 前端展示與 LumaReader，看 Kaine 怎麼設計、實作與驗收產品。",
     "tags": [
       "AI Agent",
       "UI／UX",
@@ -49,7 +49,7 @@
   },
   "AboutMe/04-collaboration-and-workstyle": {
     "title": "協作方式與工作風格",
-    "description": "給 AI 看的協作方式，沒有到很重要",
+    "description": "Kaine 如何釐清需求、拆解任務，與團隊及 AI Agent 共同驗收與交接。",
     "tags": []
   },
   "Random/ai-output-verification": {

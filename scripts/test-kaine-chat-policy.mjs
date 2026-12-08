@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 
 import {
+  collaborationEmailFor,
   ensureCollaborationContact,
   isKaineScopeQuestion,
   outOfScopeMessage,
   prefersEnglish,
 } from '../worker/chat-policy.js';
+import { shouldOfferContact } from '../worker/visitor-policy.js';
 
 assert.equal(isKaineScopeQuestion('請介紹 Kaine 的代表專案'), true);
 assert.equal(isKaineScopeQuestion('你的 WikiNB 是怎麼做的？'), true);
@@ -79,5 +81,23 @@ assert.match(
   ensureCollaborationContact('A contextual collaboration answer.', true),
   /email ryanzhu@kainnne\.com\.$/,
 );
+
+const companyEmail = 'zheweiyang1999@gmail.com';
+const companyThread = [{ role: 'user', content: 'AirLock 如何協助接待？' }];
+for (const [question, history] of [
+  ['怎麼跟哲威揚合作？', []],
+  ['How can we partner with ZWY TECH?', []],
+  ['要寄到哪個信箱？', companyThread],
+]) {
+  const email = collaborationEmailFor(question, history);
+  assert.equal(email, companyEmail);
+  assert.ok(shouldOfferContact(question, history));
+  const answer = ensureCollaborationContact('聯絡方式如下。', false, email);
+  assert.ok(answer.includes(companyEmail));
+  assert.ok(!answer.includes('ryanzhu@'));
+  assert.equal(ensureCollaborationContact(answer, false, email), answer);
+}
+assert.equal(collaborationEmailFor('How do I contact Kaine personally?', companyThread), 'ryanzhu@kainnne.com');
+assert.equal(isKaineScopeQuestion('教我使用哲威揚的算力平台'), true);
 
 console.log('OK: Kaine 限定聊天範圍與合作聯絡政策');

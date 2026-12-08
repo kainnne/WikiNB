@@ -1,30 +1,41 @@
 ---
 title: Kaine 主要專案與能力總覽
-description: 從康橋 AI 導入、教育訓練與完整產品能力，整理目前公開且仍具代表性的成果。
+description: 哲威揚的地端 AI、Kaine 的個人軟體與設計作品，以及他在教育訓練、研究與音樂的經驗。
 type: note
 status: active
 tags:
+  - 哲威揚科技
   - 專案總覽
   - LumaReader
   - AI Agent
   - agents CLI
   - 音樂
 date: 2026-08-14
-updated: 2026-10-05
+updated: 2026-12-09
 ---
 
 # Kaine 主要專案與能力總覽
 
-這份總覽只列目前公開、仍值得對外說明的主要成果。我的工作核心是把 AI 帶進真實情境，完成需求釐清、教育訓練、產品設計、全端實作、部署與迭代。產品方向可以概括為：**一些替你省下操作與思考時間的數位產品。**
+我是朱璽（Kaine Zhu），哲威揚科技共同創辦人暨產品長（CPO）。我在團隊裡負責產品方向、介面設計與交付，也持續做教育現場的 AI 導入，並以 Kain³e 發表個人作品。[[AboutMe/current-focus]]
+
+## 哲威揚科技的地端 AI 作品與服務
+
+- **AirLock** 在團隊自有的 NVIDIA GB10 上處理語音接待與進場查核，由現場人員決定是否放行，獲 2026 Agentic AI on the Edge Hackathon 新北特別獎。[[Projects/Products/airlock]]
+- **哲威揚算力平台** 提供智慧搜尋、智慧圖片辨識與智慧語音生成。[[Projects/Products/zwy-compute-platform]]
+- **企業導入與內訓** 從員工手上的任務開始。開發團隊也可以透過 Loop Engineering，把 Agent 用在實作、除錯與驗收。[[Projects/Workflow/loop-engineering]]
+
+團隊分工、硬體與韌體開發、產品美術及合作聯絡方式見 [[Projects/Products/zwy-tech]]。
 
 ## 康橋 AI 導入與教育訓練
 
 - **康橋 AI 導入**：把教師、學生與行政人員的實際任務轉成可操作的 AI 流程，同時處理工具選擇、使用規範、資安責任與落地方式。
 - **Kuse AI 教育訓練**：以顧問、執行、託付三階段建立 AI 實作觀念，帶入 Project、prompt、修正迴圈與驗證方法，讓使用者能把 AI 用在自己的工作中。
 
-## 可操作的數位產品
+## 個人設計作品與數位產品
 
-- **LumaReader**：本機優先 Markdown 閱讀器，支援長文、數學式、Mermaid、多媒體、多種閱讀模式與跨語言介面；若只選一個代表專案，以它為首選。
+- **Works** 是收錄影片與平面設計的前端互動展示頁，可操作輪播、查看轉場與觸控回饋。Works 作品集 https://kainnne.com/works/
+
+- **LumaReader**：本機優先 Markdown 閱讀器，支援長文、數學式、Mermaid、多媒體、多種閱讀模式與跨語言介面；若只選一個個人軟體代表作，以它為首選。
 - **Kainnne 個人入口網站**：透過 [kainnne.com](https://kainnne.com/) 與 [kainnne.com/me](https://kainnne.com/me) 分別呈現產品與個人經歷。
 - **WikiNB／Kainnne × Gemini**：以巢狀 Markdown、公開網站、搜尋與限定範圍的 Gemini 問答構成人類可讀、AI 可用的知識系統。
 - **Kainnne Forms**：集中表單服務入口與部署資訊的輕量網站。

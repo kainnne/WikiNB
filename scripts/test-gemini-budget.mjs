@@ -63,7 +63,7 @@ assert.match(worker, /REPRESENTATIVE_PROJECT_SLUGS/);
 assert.match(worker, /BROAD_PROFILE_PRIORITY_SLUGS/);
 assert.match(worker, /COLLABORATION_SLUG = 'AboutMe\/work-with-kaine'/);
 assert.match(worker, /function asksForCollaboration\(question\)/);
-assert.match(chatPolicy, /function ensureCollaborationContact\(answer, english = false\)/);
+assert.match(chatPolicy, /function ensureCollaborationContact\(/);
 assert.match(worker, /ensureCollaborationContact,/);
 assert.doesNotMatch(worker, /conciseCollaborationRequested|本次泛用合作詢問格式/);
 assert.match(worker, /ryanzhu@kainnne\.com/);
@@ -118,10 +118,12 @@ const retiredSourceIds = new Set([
   'moonbase-contractor',
 ]);
 assert.equal(sources.sources.some((source) => retiredSourceIds.has(source.id)), false);
-assert.match(wikiIndex, /康橋 AI 導入、教育訓練與可操作的數位產品/);
-assert.match(wikiIndex, /若只需要選一個代表產品，仍以 \*\*LumaReader\*\* 為優先/);
+for (const slug of ['AboutMe/current-focus', 'Projects/Products/zwy-tech', 'Projects/Products/airlock', 'Projects/Products/zwy-compute-platform', 'Projects/Workflow/loop-engineering']) {
+  assert.ok(wikiIndex.includes(`[[${slug}]]`), `Current profile index includes ${slug}`);
+}
 assert.doesNotMatch(wikiIndex, /MusicMatch|house-price-regression|ambient-ai|moonbase|朱璽轉生/);
-assert.match(softwareProfile, /若只需要選一個代表專案，首選是 \*\*LumaReader\*\*/);
+assert.match(softwareProfile, /共同創辦人暨產品長/);
+assert.match(softwareProfile, /LumaReader/);
 assert.match(projectOverview, /\*\*康橋 AI 導入\*\*/);
 assert.match(projectOverview, /\*\*Kuse AI 教育訓練\*\*/);
 assert.match(projectOverview, /## 完整產品能力/);
@@ -131,11 +133,9 @@ assert.match(projectOverview, /\*\*音樂能力\*\*/);
 assert.match(wikiIndex, /\[\[AboutMe\/work-with-kaine\]\]/);
 assert.match(workWithKaine, /Kainnne Studio/);
 assert.match(workWithKaine, /MusicMatch/);
-assert.match(workWithKaine, /我現在最優先提供的合作服務/);
-assert.match(workWithKaine, /想向誰呈現、想宣傳什麼/);
-assert.match(workWithKaine, /客製一個適合的呈現形式/);
-assert.match(workWithKaine, /UI／UX、內容整理與網站實作是完成這項服務的方法/);
-assert.match(workWithKaine, /正式 MVP 仍在規劃與驗證階段/);
+assert.match(workWithKaine, /哲威揚科技（ZWY TECH）共同創辦人暨產品長/);
+assert.match(workWithKaine, /zheweiyang1999@gmail\.com/);
+assert.match(workWithKaine, /早期合作構想/);
 assert.match(workWithKaine, /ryanzhu@kainnne\.com/);
 
 assert.match(page, /maxlength="1200"/);
