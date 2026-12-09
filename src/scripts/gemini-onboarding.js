@@ -2,21 +2,24 @@
 import { isKaineScopeQuestion } from '../../worker/chat-policy.js';
 import { visitorGuidance } from '../../worker/visitor-policy.js';
 
-export const GEMINI_INITIAL_TOPICS = ['company', 'airlock', 'localAi', 'about'];
+export const GEMINI_INITIAL_TOPICS = ['about', 'company', 'aurelodia', 'airlock', 'wikinb'];
 
 export const GEMINI_FOLLOWUPS = {
-  about: ['portfolio', 'workstyle', 'company'],
-  company: ['airlock', 'loop', 'contact'],
-  airlock: ['platform', 'localAi', 'company'],
-  localAi: ['platform', 'training', 'contact'],
-  platform: ['airlock', 'localAi', 'contact'],
-  loop: ['training', 'workstyle', 'contact'],
-  training: ['loop', 'localAi', 'contact'],
-  contact: ['company', 'training', 'about'],
-  portfolio: ['reader', 'workstyle', 'about'],
-  workstyle: ['interview', 'loop', 'portfolio'],
-  interview: ['workstyle', 'about', 'portfolio'],
-  reader: ['portfolio', 'workstyle', 'about'],
+  about: ['company', 'aurelodia', 'workstyle'],
+  workstyle: ['interview', 'loop', 'wikinb'],
+  interview: ['workstyle', 'about', 'loop'],
+  learning: ['wikinb', 'workstyle', 'portfolio'],
+  company: ['airlock', 'antibully', 'about'],
+  airlock: ['platform', 'company', 'workstyle'],
+  platform: ['airlock', 'loop', 'learning'],
+  loop: ['workstyle', 'platform', 'wikinb'],
+  antibully: ['company', 'workstyle', 'contact'],
+  contact: ['company', 'portfolio', 'about'],
+  aurelodia: ['music', 'wikinb', 'about'],
+  music: ['aurelodia', 'portfolio', 'about'],
+  wikinb: ['reader', 'learning', 'loop'],
+  reader: ['wikinb', 'portfolio', 'learning'],
+  portfolio: ['aurelodia', 'reader', 'contact'],
 };
 
 export const GEMINI_TOPICS = Object.keys(GEMINI_FOLLOWUPS);

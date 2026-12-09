@@ -404,7 +404,6 @@ import '@fontsource/iansui/latin-400.css';
     activeTopic = '';
     topicTurns = 0;
     discoveryTopics = GEMINI_INITIAL_TOPICS;
-    appendTopicPicker();
     const welcome = appendMessage(t('gemini.welcomeMessage'));
     if (welcome) {
       welcome.dataset.i18n = 'gemini.welcomeMessage';
@@ -420,6 +419,7 @@ import '@fontsource/iansui/latin-400.css';
       avatar.append(mark);
       line.prepend(avatar);
     }
+    appendTopicPicker();
   }
 
   function submitChoice(questionKey) {
@@ -435,7 +435,7 @@ import '@fontsource/iansui/latin-400.css';
     const box = document.createElement('div');
     box.className = 'gemini-suggestions';
     if (randomize) {
-      discoveryTopics = drawDiscoveryTopics(discoveryTopics, Math.random, 4).map((topic) => topic.id);
+      discoveryTopics = drawDiscoveryTopics(discoveryTopics, Math.random, 5).map((topic) => topic.id);
     }
     const examples = document.createElement('div');
     examples.className = 'gemini-choice-grid';
@@ -459,11 +459,10 @@ import '@fontsource/iansui/latin-400.css';
       });
       examples.appendChild(button);
     });
+    examples.appendChild(createChangeButton());
     box.appendChild(examples);
-    box.appendChild(createChangeButton());
-    const welcomeLine = output.querySelector('.gemini-welcome');
-    if (welcomeLine && output.children.length === 1) output.insertBefore(box, welcomeLine);
-    else output.appendChild(box);
+    // Greeting first, then the questions (2026-12-09, same reading order as ZWY AI).
+    output.appendChild(box);
     syncConversationControls();
   }
 
@@ -1361,42 +1360,39 @@ import '@fontsource/iansui/latin-400.css';
     font-size: 0.85rem;
   }
 
+  /* 建議提問（2026-12-09 改版）：問候語在上、題目在下，題目是同一種淺色膠囊，
+     顏色不分題目，只在指向與按下時給回饋。沒有光暈或外發光。 */
   :global(.gemini-suggestions) {
     width: 100%;
-    padding: 10px;
-    margin: 0 0 12px;
-    border: 1px solid #f0e5f2;
-    border-radius: 16px;
-    background: #fff;
+    margin: 2px 0 14px 47px;
+    max-width: calc(100% - 47px);
   }
 
   :global(.gemini-choice-grid) {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
     width: 100%;
   }
 
-  .gemini-window.is-fullscreen :global(.gemini-choice-grid) { width: 100%; }
-
   :global(.gemini-choice) {
-    width: 100%;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    min-height: 54px;
-    max-width: none;
+    max-width: 100%;
+    min-height: 38px;
     min-width: 0;
-    gap: 9px;
-    padding: 9px 11px;
-    border-style: solid;
-    border-color: transparent;
-    border-radius: 11px;
+    gap: 7px;
+    padding: 6px 13px 6px 9px;
+    border: 1px solid #ecdcec;
+    border-radius: 999px;
+    background: #fff;
+    color: #4b3a55;
     box-shadow: none;
     font-family: inherit;
     font-weight: 400;
     text-align: left;
-    transition: border-color 0.18s ease, background-color 0.18s ease;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
     cursor: pointer;
   }
 
@@ -1405,28 +1401,22 @@ import '@fontsource/iansui/latin-400.css';
     line-height: 1.65;
   }
 
-  :global(.gemini-choice-label) { flex: 1; }
-
   :global(.gemini-choice .gemini-choice-label) {
     min-width: 0;
+    font-size: 0.9rem;
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
-  :global(.gemini-choice:nth-child(1)) { background: #f2eaf7; }
-  :global(.gemini-choice:nth-child(2)) { background: #eaf0fb; }
-  :global(.gemini-choice:nth-child(3)) { background: #e8f3ee; }
-  :global(.gemini-choice:nth-child(4)) { background: #fbede6; }
   :global(.gemini-prompt-icon) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 22px;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: #ffffff99;
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    color: #a1849f;
   }
-  :global(.gemini-prompt-icon svg) { width: 17px; height: 17px; }
+  :global(.gemini-prompt-icon svg) { width: 16px; height: 16px; }
   :global(.gemini-welcome) { gap: 12px; }
   :global(.gemini-welcome-avatar) {
     display: grid;
@@ -1448,18 +1438,19 @@ import '@fontsource/iansui/latin-400.css';
   }
 
   @media (max-width: 640px) {
-    :global(.gemini-suggestions) { padding: 8px; }
-    :global(.gemini-choice-grid) { gap: 7px; }
-    :global(.gemini-choice) { min-height: 64px; padding: 8px; gap: 7px; }
-    :global(.gemini-choice .gemini-choice-label) { font-size: 0.9375rem; }
+    :global(.gemini-suggestions) { margin-left: 0; max-width: 100%; }
+    :global(.gemini-choice-grid) { gap: 6px; }
+    :global(.gemini-choice) { min-height: 40px; padding: 6px 12px 6px 8px; }
     :global(.gemini-welcome) { gap: 9px; }
     :global(.gemini-welcome-avatar) { width: 29px; height: 29px; flex-basis: 29px; }
   }
 
   :global(.gemini-choice:hover:not(:disabled)) {
-    border-color: #cbb7d6;
-    background: #fcf8fd;
+    border-color: #e4b3cb;
+    background: #fdf5f9;
+    color: #3d2c47;
   }
+  :global(.gemini-choice:active:not(:disabled)) { transform: scale(0.97); background: #f8e7f0; }
 
   :global(.gemini-next) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.75rem 0 1rem; }
   :global(.gemini-followup), :global(.gemini-change-topic) {
@@ -1489,7 +1480,6 @@ import '@fontsource/iansui/latin-400.css';
     box-shadow: none;
     transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
   }
-  :global(.gemini-suggestions > .gemini-change-topic) { margin-top: 8px; }
   :global(.gemini-change-topic:hover:not(:disabled)) {
     background: #fcf8fd;
     border-color: #d7c9dc;

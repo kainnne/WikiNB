@@ -10,7 +10,8 @@ import {
   outOfScopeMessage,
   prefersEnglish,
 } from './chat-policy.js';
-import { logAi, openaiAnswer, siteDayLimit, siteTokensToday, traceId } from './llm.js';
+import { buildCatalog, isPublicWikiPage, SELECTOR_INSTRUCTIONS } from './wiki-catalog.js';
+import { billableTokens, isShortFollowup, logAi, openaiAnswer, openaiSelectPages, siteDayLimit, siteTokensToday, traceId } from './llm.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -435,15 +436,15 @@ async function dailyUsage(env, email) {
   };
 }
 
-async function recordDailyUsage(env, email, day, tokenCount = 0) {
+async function recordDailyUsage(env, email, day, tokenCount = 0, turnCount = 1) {
   await env.DB.prepare(
     `INSERT INTO daily_usage (email, usage_day, count, token_count)
-     VALUES (?, ?, 1, ?)
+     VALUES (?, ?, ?, ?)
      ON CONFLICT(email, usage_day) DO UPDATE SET
-       count = count + 1,
+       count = count + excluded.count,
        token_count = token_count + excluded.token_count`,
   )
-    .bind(email, day, Math.max(0, Number(tokenCount || 0)))
+    .bind(email, day, turnCount, Math.max(0, Number(tokenCount || 0)))
     .run();
 }
 
@@ -551,18 +552,6 @@ const REPRESENTATIVE_PROJECT_SLUGS = [
   'Systems/codexrules-agent-system',
 ];
 
-const EXCLUDED_PUBLIC_SLUGS = new Set([
-  'kcis/wikinb-kcis',
-  'kcis/kcis-ai-navigation',
-  'projects/knowledge/wikinb-for-kcis',
-  'technical/wikinb-for-kcis/01_prototype_architecture_20260817',
-  'projects/products/musicmatch',
-  'projects/products/ambient-ai',
-  'projects/machine-learning/house-price-regression',
-  'projects/creative/moonbase-contractor',
-  'projects/2026-08-03-zhuxi-reincarnation-renpy',
-]);
-
 function normalizedQuestion(text) {
   return String(text || '').normalize('NFKC').toLowerCase();
 }
@@ -621,13 +610,12 @@ function retrievalQuestion(message, history) {
   return recentContext ? `${recentContext}\n${message}` : message;
 }
 
-function buildRelevantCorpus(pages, question, maxChars = 6500, intent = visitorIntent(question)) {
+function buildRelevantCorpus(pages, question, maxChars = 9000, intent = visitorIntent(question), preferredSlugs = []) {
   if (!Array.isArray(pages) || pages.length === 0) {
     return '（目前沒有可用的公開筆記）';
   }
-  const availablePages = pages.filter(
-    (page) => !EXCLUDED_PUBLIC_SLUGS.has(String(page?.slug || '').toLowerCase()),
-  );
+  const availablePages = pages.filter(isPublicWikiPage);
+  if (intent === 'introduction') maxChars = Math.min(maxChars, 6500);
   const terms = queryTerms(question);
   const detailTerms = queryTerms(String(question).split('\n').at(-1));
   const ranked = availablePages
@@ -646,6 +634,7 @@ function buildRelevantCorpus(pages, question, maxChars = 6500, intent = visitorI
   const findBySlug = (slug) =>
     availablePages.find((page) => String(page.slug || '').toLowerCase() === slug.toLowerCase());
 
+  for (const slug of preferredSlugs) add(findBySlug(slug));
   const discovery = findDiscoveryTopic(question);
   if (discovery) add(findBySlug(discovery.slug));
   if (discovery?.id === 'about') {
@@ -701,21 +690,26 @@ function buildRelevantCorpus(pages, question, maxChars = 6500, intent = visitorI
   const chunks = [];
   let used = 0;
   for (const page of selected) {
-    const excerptLength =
-      String(page.slug || '').toLowerCase() === PROJECT_OVERVIEW_SLUG.toLowerCase() ? 4000 : 1300;
-    const usableExcerptLength = intent === 'introduction' ? Math.min(excerptLength, 1800) : excerptLength;
-    const piece = [
+    const overview = page.slug.toLowerCase() === PROJECT_OVERVIEW_SLUG.toLowerCase();
+    let excerptLength = overview ? 4000 : 2200;
+    if (intent === 'introduction') excerptLength = overview ? 1800 : 1300;
+    const header = [
       '\n---',
       `筆記：${page.slug}`,
       `來源網址：https://wikinb.kainnne.com/wiki/${String(page.slug).split('/').map(encodeURIComponent).join('/')}/`,
       `標題：${page.title || ''}`,
       `簡述：${page.description || ''}`,
       `關鍵字：${(page.tags || []).join('、')}`,
-      selectWikiExcerpt(page, detailTerms, usableExcerptLength),
-    ].join('\n');
-    if (used + piece.length > maxChars) break;
+    ].join('\n') + '\n';
+    const separatorLength = chunks.length ? 1 : 0;
+    const remaining = maxChars - used - header.length - separatorLength;
+    if (remaining <= 0) break;
+    const limit = intent === 'introduction' ? excerptLength : Math.min(excerptLength, remaining);
+    const excerpt = selectWikiExcerpt(page, detailTerms, limit);
+    if (excerpt.length > remaining) break;
+    const piece = header + excerpt;
     chunks.push(piece);
-    used += piece.length;
+    used += piece.length + separatorLength;
   }
   return chunks.join('\n') || '（目前沒有可用的公開筆記）';
 }
@@ -786,7 +780,6 @@ async function chat(request, env) {
 
   const requestIdentity = anonymous ? await sha256(clientIp(request)) : session.tokenHash;
   const trace = traceId();
-  const started = Date.now();
   const burst = await consumeRate(env, `chat:${requestIdentity}`, 1, 4 * 1000);
   if (!burst.ok) return json({ error: '請稍等幾秒再送出下一個問題' }, 429);
 
@@ -853,11 +846,30 @@ async function chat(request, env) {
     });
   }
 
+  const who = (await sha256(String(usageIdentity))).slice(0, 16);
   let corpus;
   const expandedDetailRequested = requestsExpandedDetail(message);
   try {
     const pages = await loadWikiPages(env);
-    corpus = buildRelevantCorpus(pages, retrievalQuestion(message, history), 6500, visitorIntent(message));
+    const question = retrievalQuestion(message, history);
+    let preferredSlugs;
+    if (env.OPENAI_API_KEY && !findDiscoveryTopic(isShortFollowup(message) ? question : message)) {
+      const catalog = buildCatalog(pages);
+      if (catalog) {
+        const started = Date.now();
+        const selection = await openaiSelectPages(env, {
+          instructions: SELECTOR_INSTRUCTIONS + '\n' + catalog, message, history,
+        });
+        await logAi(env, {
+          trace: trace + '-S', who, provider: 'openai', model: selection.model, ...selection.usage,
+          ms: Date.now() - started, status: 'select_' + selection.status,
+        });
+        const tokens = billableTokens(selection.usage);
+        if (tokens) await recordDailyUsage(env, usageIdentity, usage.day, tokens, 0);
+        if (selection.ok) preferredSlugs = selection.slugs;
+      }
+    }
+    corpus = buildRelevantCorpus(pages, question, 9000, visitorIntent(message), preferredSlugs);
   } catch (error) {
     console.error('Wiki corpus failed', error);
     return json({
@@ -866,7 +878,7 @@ async function chat(request, env) {
     }, 502);
   }
 
-  const who = (await sha256(String(usageIdentity))).slice(0, 16);
+  const started = Date.now();
   const instructions = systemPrompt(corpus, expandedDetailRequested, message);
   let answer = '';
   let finishReason = '';
@@ -879,13 +891,16 @@ async function chat(request, env) {
   if (ai?.ok) {
     answer = ai.answer;
     finishReason = ai.incomplete ? 'MAX_TOKENS' : '';
-    consumedTokens = Math.max(1, ai.usage.input + ai.usage.output);
+    consumedTokens = Math.max(1, billableTokens(ai.usage));
   } else {
+    const failedTokens = ai && billableTokens(ai.usage);
+    if (failedTokens) await recordDailyUsage(env, usageIdentity, usage.day, failedTokens, 0);
     if (!env.GEMINI_API_KEY) {
       return json({ error: `Kain³e AI 暫時無法回應，請稍後再試。（追溯碼 ${trace}）`, trace }, 502);
     }
     const model = env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const geminiStarted = Date.now();
     let response;
     try {
       response = await fetchGeminiWithRetry(url, {
@@ -953,17 +968,19 @@ async function chat(request, env) {
       .reduce((sum, turn) => sum + String(turn?.content || '').length, 0);
     const estimatedInputTokens = Math.ceil((message.length + historyChars) / 3);
     const reportedTotalTokens = Number(metadata.totalTokenCount || 0);
-    const reportedTokenParts =
-      Number(metadata.promptTokenCount || 0) +
-      Number(metadata.candidatesTokenCount || 0) +
-      Number(metadata.thoughtsTokenCount || 0);
-    const estimatedTotalTokens = estimatedInputTokens + Math.ceil(answer.length / 2);
-    consumedTokens = Math.max(
-      1,
-      reportedTotalTokens || reportedTokenParts || estimatedTotalTokens,
-    );
-
-    await logAi(env, { trace, who, provider: 'gemini', model, input: Number(data.usageMetadata?.promptTokenCount || 0), output: Number(data.usageMetadata?.candidatesTokenCount || 0) + Number(data.usageMetadata?.thoughtsTokenCount || 0), ms: Date.now() - started, status: answer ? 'ok' : 'empty', detail: ai ? 'fallback:' + ai.status : '' });
+    const reportedInput = Number(metadata.promptTokenCount || 0);
+    const output = Number(metadata.candidatesTokenCount || 0) + Number(metadata.thoughtsTokenCount || 0);
+    const estimatedOutput = Math.ceil(answer.length / 2);
+    const total = reportedTotalTokens || reportedInput + output || estimatedInputTokens + estimatedOutput;
+    const input = metadata.promptTokenCount != null ? reportedInput : Math.max(0, total - (output || estimatedOutput));
+    const geminiUsage = {
+      input,
+      output: Math.max(output, total - input),
+      cached: Number(metadata.cachedContentTokenCount || 0),
+    };
+    consumedTokens = Math.max(1, billableTokens(geminiUsage));
+    await logAi(env, { trace, who, provider: 'gemini', model, ...geminiUsage, ms: Date.now() - geminiStarted, status: answer ? 'ok' : 'empty', detail: ai ? 'fallback:' + ai.status : '' });
+    if (!answer) await recordDailyUsage(env, usageIdentity, usage.day, consumedTokens, 0);
   }
   if (!answer) return json({ error: `Kain³e AI 沒有產生回答，請換個方式再問一次（追溯碼 ${trace}）`, trace }, 502);
   answer = canonicalizeWikiLinks(answer, corpus);

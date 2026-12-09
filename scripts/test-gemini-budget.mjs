@@ -1,11 +1,13 @@
 /**
- * Static regression checks for the public Gemini assistant's free-tier budget.
+ * Regression checks for the public Gemini assistant's free-tier budget.
  * These checks intentionally pin the UI and Worker limits that prevent a single
  * broad question from sending the full WikiNB corpus or requesting a long answer.
  *
  * Run: node scripts/test-gemini-budget.mjs
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { billableTokens, siteTokensToday } from '../worker/llm.js';
 import { readFile } from 'node:fs/promises';
 
 const [
@@ -37,13 +39,15 @@ const [
 ]);
 
 const worker = workerSource + '\n' + await readFile(new URL('../worker/visitor-policy.js', import.meta.url), 'utf8');
+const catalog = await readFile(new URL('../worker/wiki-catalog.js', import.meta.url), 'utf8');
 const zh = JSON.parse(zhText);
 const en = JSON.parse(enText);
 const sources = JSON.parse(sourcesText);
 
-assert.match(worker, /function buildRelevantCorpus\(pages, question, maxChars = 6500, intent = visitorIntent\(question\)\)/);
+assert.match(worker, /function buildRelevantCorpus\(pages, question, maxChars = 9000, intent = visitorIntent\(question\), preferredSlugs = \[\]\)/);
 assert.match(worker, /selected\.length >= 4/);
-assert.match(worker, /\? 4000 : 1300/);
+assert.match(worker, /overview \? 4000 : 2200/);
+assert.match(worker, /overview \? 1800 : 1300/);
 assert.match(worker, /\.slice\(-4\)/);
 assert.doesNotMatch(worker, /maxOutputTokens:/);
 assert.match(worker, /thinkingLevel: 'minimal'/);
@@ -69,12 +73,12 @@ assert.doesNotMatch(worker, /conciseCollaborationRequested|本次泛用合作詢
 assert.match(worker, /ryanzhu@kainnne\.com/);
 assert.doesNotMatch(worker, /'KCIS\/WikiNB-KCIS'/);
 assert.match(worker, /'Learning\/kuse-ai-practical-course'/);
-assert.match(worker, /EXCLUDED_PUBLIC_SLUGS/);
-assert.match(worker, /projects\/products\/musicmatch/);
-assert.match(worker, /projects\/products\/ambient-ai/);
-assert.match(worker, /projects\/machine-learning\/house-price-regression/);
-assert.match(worker, /projects\/creative\/moonbase-contractor/);
-assert.match(worker, /projects\/2026-08-03-zhuxi-reincarnation-renpy/);
+assert.match(catalog, /EXCLUDED_PUBLIC_SLUGS/);
+assert.match(catalog, /projects\/products\/musicmatch/);
+assert.match(catalog, /projects\/products\/ambient-ai/);
+assert.match(catalog, /projects\/machine-learning\/house-price-regression/);
+assert.match(catalog, /projects\/creative\/moonbase-contractor/);
+assert.match(catalog, /projects\/2026-08-03-zhuxi-reincarnation-renpy/);
 assert.match(worker, /只介紹 LumaReader/);
 assert.match(worker, /Kaine 主要專案與能力總覽/);
 assert.match(worker, /WikiNB 與 GEO 目前沒有自動排程/);
@@ -184,8 +188,42 @@ assert.equal('gemini.home' in en, false);
 assert.equal('gemini.remaining' in zh, false);
 assert.equal('gemini.remaining' in en, false);
 
-console.log('OK: Kaine 限定聊天維持免費額度節流與不顯示百分比');
-
 assert.doesNotMatch(worker, /reserveChatTurn|chat-continuation:|訪客要求續聊|appendContinuationPrompt/);
 assert.doesNotMatch(page, /continuationRequired|continueGuestGemini|gemini-scroll-latest|gemini-contact|gemini-unlock-contact/);
 assert.doesNotMatch(wrangler, /MAX_CHAT_TURNS/);
+
+// Check the Worker's actual site budget query against SQLite (selection rows use a '-S' trace suffix, so the trace primary key stays unchanged).
+const oldSchema = await readFile(new URL('../worker/migrations/0005_ai_logs.sql', import.meta.url), 'utf8');
+const checkBudget = `
+import json, sqlite3, sys
+data = json.load(sys.stdin)
+db = sqlite3.connect(':memory:')
+db.executescript(data['oldSchema'])
+insert = 'INSERT INTO ai_logs(trace, time, input, output, cached) VALUES (?, ?, ?, ?, ?)'
+db.execute(insert, ('past', '2000-01-01', 9000, 0, 0))
+db.execute(insert, ('same-trace', data['since'], 300, 50, 281))
+db.execute(insert, ('same-trace-S', data['since'], 1000, 50, 800))
+assert db.execute('SELECT COUNT(*) FROM ai_logs').fetchone()[0] == 3
+print(db.execute(data['query'], (data['since'],)).fetchone()[0])
+`;
+function sqliteStatement(query) {
+  return {
+    bind(since) {
+      return {
+        first() {
+          const n = execFileSync('python3', ['-c', checkBudget], {
+            input: JSON.stringify({ oldSchema, query, since }), encoding: 'utf8',
+          });
+          return { n: Number(n) };
+        },
+      };
+    },
+  };
+}
+const DB = { prepare: sqliteStatement };
+const selectionCharge = billableTokens({ input: 300, output: 50, cached: 281 });
+const answerCharge = billableTokens({ input: 1000, output: 50, cached: 800 });
+assert.equal(selectionCharge, 98);
+assert.equal(answerCharge, 330);
+assert.equal(await siteTokensToday({ DB }), selectionCharge + answerCharge);
+console.log('OK: Gemini limits, selection log rows and discounted daily token accounting');

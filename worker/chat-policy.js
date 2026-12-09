@@ -69,13 +69,12 @@ export function outOfScopeMessage(english = false) {
 
 const KAINE_EMAIL = 'ryanzhu@kainnne.com';
 export const ZWY_EMAIL = 'zheweiyang1999@gmail.com';
-const ZWY_TOPICS = new Set(['company', 'airlock', 'localAi', 'platform', 'loop', 'training', 'contact']);
 
 export function collaborationEmailFor(message, history = []) {
   const recentQuestions = history.slice(-4).filter(turn => turn?.role === 'user').reverse().map(textOf);
   for (const question of [message, ...recentQuestions]) {
     const topic = findDiscoveryTopic(question);
-    if (ZWY_TOPICS.has(topic?.id) || /公司信箱|company (?:email|inbox)/iu.test(question)) return ZWY_EMAIL;
+    if (topic?.category === 'zwy' || topic?.category === 'hidden' || /公司信箱|company (?:email|inbox)/iu.test(question)) return ZWY_EMAIL;
     if (topic || KNOWN_KAINE_TOPICS.test(question) || /個人信箱|personal (?:email|inbox)/iu.test(question)) return KAINE_EMAIL;
   }
   return KAINE_EMAIL;

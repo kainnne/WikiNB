@@ -7,12 +7,20 @@ import { isKaineScopeQuestion } from '../worker/chat-policy.js';
 import { visitorIntent, visitorGuidance, buildVisitorSystemPrompt, shouldOfferContact } from '../worker/visitor-policy.js';
 import workerHandler from '../worker/index.js';
 
-assert.deepEqual(GEMINI_INITIAL_TOPICS, ['company', 'airlock', 'localAi', 'about']);
+assert.deepEqual(GEMINI_INITIAL_TOPICS, ['about', 'company', 'aurelodia', 'airlock', 'wikinb']);
 assert.deepEqual(new Set(GEMINI_TOPICS), new Set(DISCOVERY_TOPICS.map(topic => topic.id)));
+const categoryById = new Map(DISCOVERY_TOPICS.map(topic => [topic.id, topic.category]));
 for (const id of GEMINI_TOPICS) {
-  for (const next of GEMINI_FOLLOWUPS[id]) assert.ok(GEMINI_TOPICS.includes(next), next);
-  assert.ok(GEMINI_FOLLOWUPS[id].length > 0);
-  if (id !== 'about') assert.notEqual(promptIcon(id), promptIcon('about'), `Missing icon for ${id}`);
+  const next = GEMINI_FOLLOWUPS[id];
+  assert.equal(next.length, 3, id);
+  assert.equal(new Set(next).size, 3, id);
+  assert.ok(!next.includes(id), id);
+  for (const choice of next) assert.ok(categoryById.has(choice), choice);
+  assert.ok(new Set(next.map(choice => categoryById.get(choice))).size >= 2, id);
+  assert.match(promptIcon(id), /<svg/, `Every topic has a visible icon: ${id}`);
+}
+for (const id of ['company', 'airlock', 'platform', 'loop', 'contact', 'portfolio', 'workstyle', 'interview', 'reader']) {
+  assert.notEqual(promptIcon(id), promptIcon('about'), `Preserve the existing icon for ${id}`);
 }
 
 for (const [question, intent] of [
@@ -71,13 +79,7 @@ for (const locale of ['zh-TW', 'en']) {
 // Retrieval helpers are shared with OpenAI; expose only the private token helper for tests.
 const workerSource = await readFile(new URL('../worker/index.js', import.meta.url), 'utf8');
 const testModule = workerSource
-  .replace("'./private-study.js'", JSON.stringify(new URL('../worker/private-study.js', import.meta.url).href))
-  .replace("'./private-study-model.js'", JSON.stringify(new URL('../worker/private-study-model.js', import.meta.url).href))
-  .replace("'./chat-policy.js'", JSON.stringify(new URL('../worker/chat-policy.js', import.meta.url).href))
-  .replace("'./discovery-topics.js'", JSON.stringify(new URL('../worker/discovery-topics.js', import.meta.url).href))
-  .replace("'./wiki-excerpts.js'", JSON.stringify(new URL('../worker/wiki-excerpts.js', import.meta.url).href))
-  .replace("'./visitor-policy.js'", JSON.stringify(new URL('../worker/visitor-policy.js', import.meta.url).href))
-  .replace("'./llm.js'", JSON.stringify(new URL('../worker/llm.js', import.meta.url).href))
+  .replace(/'\.\/(\w[\w-]*\.js)'/g, (_, name) => JSON.stringify(new URL(`../worker/${name}`, import.meta.url).href))
   + '\nexport { issueGuestToken };';
 const { buildRelevantCorpus, retrievalQuestion, issueGuestToken } = await import(`data:text/javascript;base64,${Buffer.from(testModule).toString('base64')}`);
 const firstDraw = drawDiscoveryTopics([], () => 0.4);
@@ -124,7 +126,7 @@ const hrCorpus = buildRelevantCorpus(pages, '人力資源');
 assert.ok(hrCorpus.includes('AboutMe/03-ai-and-data'));
 assert.ok(hrCorpus.includes('AboutMe/02-software-development'));
 assert.ok(!hrCorpus.includes('Projects/Products/kainnne-lumareader') || hrCorpus.indexOf('AboutMe/03-ai-and-data') < hrCorpus.indexOf('Projects/Products/kainnne-lumareader'));
-assert.ok(hrCorpus.length <= 6500);
+assert.ok(hrCorpus.length <= 9000);
 assert.ok((hrCorpus.match(/筆記：/g) || []).length <= 4);
 const questionWithHistory = retrievalQuestion('人資呢？', [
   { role: 'user', content: 'Kaine 能如何幫我？' },
@@ -148,9 +150,9 @@ try {
     modelRequests.push(JSON.parse(options.body));
     return Response.json({ candidates: [{ content: { parts: [{ text: '測試回答' }] }, finishReason: 'STOP' }], usageMetadata: { totalTokenCount: 40 } });
   };
-  const request = (message, originalMessage) => new Request('https://local.test/api/guest-ai/chat', {
+  const request = (message, originalMessage, history = []) => new Request('https://local.test/api/guest-ai/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, originalMessage, history: [], anonymous: true }),
+    body: JSON.stringify({ message, originalMessage, history, anonymous: true }),
   });
   const tooLong = await workerHandler.fetch(request('短問題', 'x'.repeat(1201)), env, {});
   assert.equal(tooLong.status, 400, 'Validate the original question length');
@@ -184,7 +186,7 @@ try {
         return null;
       },
       async run() {
-        if (sql.includes('INSERT INTO daily_usage')) tokens += Number(this.values[2] || 0);
+        if (sql.includes('INSERT INTO daily_usage')) tokens += Number(this.values[3] || 0);
         return { success: true };
       },
     }; } },
@@ -226,43 +228,102 @@ try {
   // OpenAI (kainnne.com key) is the main path with the same tuned instructions; any failure falls back to Gemini.
   const openaiRequests = [];
   const aiLogs = [];
+  const dailyCharges = [];
+  const selectedSlug = 'Learning/kuse-ai-practical-course';
+  let selectionText = JSON.stringify({ slugs: [selectedSlug, 'absent'] });
+  let selectorTimeout = false;
   let openaiFails = false;
   let siteTokens = 0;
   const openaiEnv = {
     GEMINI_API_KEY: 'test-only-key', OPENAI_API_KEY: 'test-only-openai',
     DB: { prepare(sql) { return {
       bind(...values) { this.values = values; return this; },
-      async first() { return sql.includes('SUM(input + output)') ? { n: siteTokens } : null; },
-      async run() { if (sql.includes('INSERT INTO ai_logs')) aiLogs.push(this.values); return { success: true }; },
+      async first() { return sql.includes('FROM ai_logs') ? { n: siteTokens } : null; },
+      async run() {
+        if (sql.includes('INSERT INTO ai_logs')) aiLogs.push(this.values);
+        if (sql.includes('INSERT INTO daily_usage')) dailyCharges.push(this.values.slice(2));
+        return { success: true };
+      },
     }; } },
   };
   globalThis.fetch = async (url, options) => {
     if (String(url).startsWith('https://api.openai.com/')) {
-      openaiRequests.push(JSON.parse(options.body));
-      if (openaiFails) return Response.json({ error: { code: 'server_error' } }, { status: 500 });
-      return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: 'OpenAI 測試回答' }] }], usage: { input_tokens: 300, output_tokens: 50, input_tokens_details: { cached_tokens: 0 } } });
+      const body = JSON.parse(options.body);
+      openaiRequests.push(body);
+      const selector = body.prompt_cache_key === 'kaine-ai-catalog';
+      if (selector && selectorTimeout) throw new DOMException('test timeout', 'TimeoutError');
+      if (!selector && openaiFails) return Response.json({ error: { code: 'server_error' } }, { status: 500 });
+      return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: selector ? selectionText : 'OpenAI 測試回答' }] }], usage: { input_tokens: 300, output_tokens: 50, input_tokens_details: { cached_tokens: selector ? 280 : 110 } } });
     }
     assert.match(String(url), /^https:\/\/generativelanguage.googleapis.com\//);
     modelRequests.push(JSON.parse(options.body));
     return Response.json({ candidates: [{ content: { parts: [{ text: '備援回答' }] }, finishReason: 'STOP' }], usageMetadata: { totalTokenCount: 40 } });
   };
   const geminiBefore = modelRequests.length;
-  const viaOpenAI = await (await workerHandler.fetch(request('我是人資，Kaine 可以如何協助？'), openaiEnv, {})).json();
+  const hrQuestion = '我是人資，Kaine 可以如何協助？';
+  const ask = async (message, history, env = openaiEnv) =>
+    (await workerHandler.fetch(request(message, undefined, history), env, {})).json();
+  const viaOpenAI = await ask(hrQuestion);
   assert.match(viaOpenAI.answer, /OpenAI 測試回答/);
-  assert.match(viaOpenAI.answer, /ryanzhu@kainnne\.com/, 'The contact rule still applies to OpenAI answers');
+  assert.match(viaOpenAI.answer, /ryanzhu@kainnne\.com/);
   assert.match(viaOpenAI.trace, /^KAI-[A-Z2-9]{6}$/);
-  assert.equal(openaiRequests.length, 1);
+  assert.equal(openaiRequests.length, 2);
   assert.equal(modelRequests.length, geminiBefore, 'No Gemini call when OpenAI answers');
-  assert.equal(openaiRequests[0].model, 'gpt-5.4-mini');
-  assert.equal(openaiRequests[0].store, false);
-  assert.equal(openaiRequests[0].reasoning.effort, 'low');
-  assert.ok(openaiRequests[0].instructions.includes(visitorGuidance('人資')), 'OpenAI receives the same tuned instructions');
-  assert.ok(openaiRequests[0].instructions.includes('節省免費 API 額度是必要限制'), 'Tuned prompt text is unchanged');
-  assert.equal(aiLogs.length, 1, 'Every answer is logged with its trace');
+  const [selector, answer] = openaiRequests;
+  assert.equal(selector.model, 'gpt-5.4-nano');
+  assert.equal(selector.max_output_tokens, 120);
+  assert.equal(selector.store, false);
+  assert.equal(selector.reasoning.effort, 'low');
+  assert.deepEqual(selector.input, [{ role: 'user', content: hrQuestion }]);
+  assert.ok(!selector.instructions.includes('網站服務與工作室規劃'), 'Selector receives no page bodies');
+  assert.equal(answer.model, 'gpt-5.4-mini');
+  assert.equal(answer.store, false);
+  assert.equal(answer.reasoning.effort, 'low');
+  assert.equal(answer.instructions.match(/^筆記：(.+)$/m)[1], selectedSlug);
+  assert.ok(answer.instructions.includes(visitorGuidance('人資')));
+  assert.ok(answer.instructions.includes('節省免費 API 額度是必要限制'));
+  assert.deepEqual(aiLogs.map(row => [row[0], row[9]]), [[viaOpenAI.trace + '-S', 'select_ok'], [viaOpenAI.trace, 'ok']]);
+  assert.deepEqual(dailyCharges, [[0, 98], [1, 251]], 'Both calls are billed, one turn is counted');
+
+  const earlier = { role: 'user', content: hrQuestion };
+  const history = [{ role: 'user', content: '較早的問題' }, earlier, { role: 'assistant', content: '模型的猜測' }];
+  await ask('那還有哪些做法？', history);
+  assert.equal(openaiRequests.at(-2).instructions, selector.instructions);
+  assert.deepEqual(openaiRequests.at(-2).input, [earlier, { role: 'user', content: '那還有哪些做法？' }]);
+  await ask('Kaine 擅長哪些技能？', [{ role: 'user', content: 'AirLock 是什麼？' }], { ...openaiEnv, OPENAI_SELECT_MODEL: 'custom-selector' });
+  assert.equal(openaiRequests.at(-2).model, 'custom-selector');
+  assert.deepEqual(openaiRequests.at(-2).input, [{ role: 'user', content: 'Kaine 擅長哪些技能？' }]);
+
+  for (const query of ['AirLock 是什麼？', '內訓']) {
+    const before = openaiRequests.length;
+    await ask(query);
+    assert.deepEqual(openaiRequests.slice(before).map(body => body.model), ['gpt-5.4-mini']);
+  }
+  for (const [text, timeout, status] of [
+    ['{"slugs":[]}', false, 'select_empty'], ['invalid', false, 'select_empty'], ['', true, 'select_timeout'],
+  ]) {
+    selectionText = text;
+    selectorTimeout = timeout;
+    const before = openaiRequests.length;
+    const result = await ask(hrQuestion);
+    assert.equal(openaiRequests.length, before + 2, 'One selector attempt, then the answer');
+    assert.match(result.answer, /OpenAI 測試回答/);
+    assert.equal(openaiRequests.at(-1).instructions.match(/^筆記：(.+)$/m)[1], 'AboutMe/03-ai-and-data');
+    assert.equal(aiLogs.at(-2)[9], status);
+  }
+  selectorTimeout = false;
+  selectionText = JSON.stringify({ slugs: [selectedSlug] });
   openaiFails = true;
-  const fallback = await (await workerHandler.fetch(request('我是人資，Kaine 可以如何協助？'), openaiEnv, {})).json();
+  const fallback = await ask(hrQuestion);
   assert.match(fallback.answer, /備援回答/);
   assert.equal(modelRequests.length, geminiBefore + 1, 'Gemini answers when OpenAI fails');
+  assert.deepEqual(aiLogs.slice(-3).map(row => [row[0], row[9]]),
+    [[fallback.trace + '-S', 'select_ok'], [fallback.trace, 'http_500'], [fallback.trace, 'ok']]);
+  assert.deepEqual(dailyCharges.slice(-2), [[0, 98], [1, 40]]);
+  const chargedBefore = dailyCharges.length;
+  await ask(hrQuestion, [], { ...openaiEnv, GEMINI_API_KEY: '' });
+  assert.deepEqual(dailyCharges.slice(chargedBefore), [[0, 98]], 'A failed answer retains selector usage');
+
   siteTokens = 2000000;
   const openaiBefore = openaiRequests.length;
   const paused = await workerHandler.fetch(request('我是人資，Kaine 可以如何協助？'), openaiEnv, {});

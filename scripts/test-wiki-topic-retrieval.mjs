@@ -6,7 +6,7 @@ import { selectWikiExcerpt, canonicalizeWikiLinks } from '../worker/wiki-excerpt
 import { buildRelevantCorpus, retrievalQuestion } from '../worker/index.js';
 import { visitorIntent } from '../worker/visitor-policy.js';
 import { GEMINI_TOPICS } from '../src/scripts/gemini-onboarding.js';
-import { DISCOVERY_TOPICS, drawDiscoveryTopics, discoveryQuestion, findDiscoveryTopic } from '../worker/discovery-topics.js';
+import { DISCOVERY_TOPICS, ROUTING_ONLY_TOPICS, drawDiscoveryTopics, discoveryQuestion, findDiscoveryTopic } from '../worker/discovery-topics.js';
 
 assert.deepEqual(new Set(GEMINI_TOPICS), new Set(DISCOVERY_TOPICS.map(topic => topic.id)), 'Every suggested topic has a published source');
 const hub = 'Projects/Workflow/ai-interview-self-observation';
@@ -36,18 +36,33 @@ for (const query of ['請介紹 Kaine', 'Kaine 目前在做什麼？', 'Who is K
   const corpus = buildRelevantCorpus(pages, query);
   assert.ok(corpus.startsWith(`\n---\n筆記：${currentFocus}`), query);
   assert.ok(corpus.includes(`筆記：${company}`), query);
-  assert.ok(corpus.length <= 6500);
+  assert.ok(corpus.length <= (visitorIntent(query) === 'introduction' ? 6500 : 9000));
 }
 for (const [query, id] of [
   ['哲威揚科技提供哪些服務？', 'company'],
   ['How does ZWY TECH use AirLock?', 'airlock'],
   ['哲威揚的 GB10 算力平台有哪些功能？', 'platform'],
   ['企業怎麼導入地端 AI？', 'localAi'],
+  ['地端 AI 導入', 'localAi'],
+  ['請介紹內訓', 'training'],
   ['What is Loop Engineering?', 'loop'],
+  ['Kaine 的音樂城堡怎麼玩？', 'aurelodia'],
+  ['What is the anti-bullying project?', 'antibully'],
+  ['群組霸凌怎麼處理？', 'antibully'],
+  ['What is WikiNB?', 'wikinb'],
+  ['Everything Before 24 是什麼？', 'music'],
+  ['Kaine 的作曲有哪些特色？', 'music'],
+  ['這門 AI-first frontend 課程適合誰？', 'learning'],
 ]) {
-  const topic = DISCOVERY_TOPICS.find(topic => topic.id === id);
+  const topic = [...DISCOVERY_TOPICS, ...ROUTING_ONLY_TOPICS].find(topic => topic.id === id);
+  assert.equal(findDiscoveryTopic(query)?.id, id, query);
   assert.ok(buildRelevantCorpus(pages, query).startsWith(`\n---\n筆記：${topic.slug}`), query);
 }
+
+assert.deepEqual(ROUTING_ONLY_TOPICS.map(({ id, category, slug }) => [id, category, slug]), [
+  ['localAi', 'hidden', 'Projects/Workflow/loop-engineering'],
+  ['training', 'hidden', 'Projects/Products/zwy-tech'],
+]);
 
 // Verify the public links survive Markdown-to-text indexing in both languages.
 for (const [id, expected] of [
@@ -69,7 +84,7 @@ for (const query of ['請介紹 Kaine 的模擬面試專案', '我想了解你�
   assert.ok(corpus.startsWith(`\n---\n筆記：${hub}`),query);
   assert.ok(corpus.includes(`筆記：${snapshot}`),query);
   assert.equal((corpus.match(/筆記：/g)||[]).length,2,'Named topic uses its linked evidence, not unrelated profiles');
-  assert.ok(corpus.length <= 6500);
+  assert.ok(corpus.length <= 9000);
 }
 for (const [query, evidence] of [
   ['模擬面試中，結果對 Kaine 有利，他怎麼處理不公平的比較？','你也沒有問其他兩位'],
@@ -79,7 +94,7 @@ for (const [query, evidence] of [
 ]) {
   const corpus=buildRelevantCorpus(pages,query);
   assert.ok(corpus.includes(evidence),query);
-  assert.ok(corpus.length<=6500);
+  assert.ok(corpus.length <= 9000);
 }
 const prior=[{role:'user',content:'請介紹 Kaine 的模擬面試專案'},{role:'assistant',content:'虛構的客戶成果不要拿來當證據'}];
 const followup=retrievalQuestion('那他怎麼看不公平的比較？',prior);
