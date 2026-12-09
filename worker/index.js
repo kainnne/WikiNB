@@ -17,8 +17,9 @@ const OTP_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 const ANONYMOUS_USAGE_IDENTITY = '__anonymous_shared__';
-const ANONYMOUS_NETWORK_DAILY_LIMIT = 12;
-const ANONYMOUS_GLOBAL_DAILY_LIMIT = 200;
+const ANONYMOUS_NETWORK_ALERT = 60;
+const ANONYMOUS_GLOBAL_ALERT = 300;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -191,13 +192,16 @@ async function consumeRate(env, key, limit, windowMs) {
     .first();
 
   if (!row || now - Number(row.window_start) >= windowMs) {
-    await env.DB.prepare(
+    const result = await env.DB.prepare(
       `INSERT INTO rate_limits (rate_key, window_start, count)
        VALUES (?, ?, 1)
-       ON CONFLICT(rate_key) DO UPDATE SET window_start = excluded.window_start, count = 1`,
+       ON CONFLICT(rate_key) DO UPDATE SET window_start = excluded.window_start, count = 1
+       WHERE rate_limits.window_start <= ?`,
     )
-      .bind(key, now)
+      .bind(key, now, now - windowMs)
       .run();
+    // Another request may have opened the window between our read and insert.
+    if (result.meta?.changes === 0) return consumeRate(env, key, limit, windowMs);
     return { ok: true, remaining: Math.max(0, limit - 1) };
   }
 
@@ -422,8 +426,7 @@ function dailyTokenLimit(env) {
   return Math.max(1000, Number(env.DAILY_TOKEN_LIMIT || 60000));
 }
 
-async function dailyUsage(env, email) {
-  const day = taipeiDay();
+async function dailyUsage(env, email, day = taipeiDay()) {
   const row = await env.DB.prepare(
     'SELECT count, token_count FROM daily_usage WHERE email = ? AND usage_day = ?',
   )
@@ -460,8 +463,7 @@ async function chatTurnUsage(env, email) {
   return Math.max(0, Number(row?.count || 0));
 }
 
-async function incrementChatTurn(env, email) {
-  const key = await chatTurnRateKey(email);
+async function incrementDailyCount(env, key) {
   const row = await env.DB.prepare(
     `INSERT INTO rate_limits (rate_key, window_start, count)
      VALUES (?, ?, 1)
@@ -470,7 +472,7 @@ async function incrementChatTurn(env, email) {
   )
     .bind(key, Date.now())
     .first();
-  return { ok: true, count: Math.max(1, Number(row?.count || 1)) };
+  return Number(row?.count || 1);
 }
 
 async function loadWikiPages(env) {
@@ -766,14 +768,57 @@ async function continueChat(request, env) {
   return json({ ...(await response.json()), notificationSent: false });
 }
 
-async function chat(request, env) {
+async function notifyUsage(env, key, day, label, amount, unit, threshold) {
+  if (!env.OWNER_EMAIL || amount < threshold) return;
+  const claim = await consumeRate(env, `ai-alert:${key}`, 1, DAY_MS);
+  if (!claim.ok) return;
+  await sendTextEmail(env, env.OWNER_EMAIL, `Kain³e AI ${label}用量提醒`, [
+    `${day}（台北時間）${label}當天用量：${amount.toLocaleString()} ${unit}（門檻 ${threshold.toLocaleString()}）。`,
+    '已超過提醒門檻，回答沒有暫停。',
+  ].join('\n'));
+}
+
+async function runAlert(ctx, task) {
+  const pending = task.catch(() => {});
+  if (ctx?.waitUntil) ctx.waitUntil(pending);
+  else await pending;
+}
+
+async function countGuestQuestions(env, day, identity) {
+  async function count(key, label, threshold) {
+    const amount = await incrementDailyCount(env, key);
+    if (amount === threshold) await notifyUsage(env, key, day, label, amount, '題', threshold);
+  }
+  await Promise.allSettled([
+    count(`anonymous-chat:${day}:${identity}`, '同一網路訪客提問', ANONYMOUS_NETWORK_ALERT),
+    count(`anonymous-chat-global:${day}`, '全站訪客提問', ANONYMOUS_GLOBAL_ALERT),
+  ]);
+}
+
+async function notifyTokenUsage(env, identity, day) {
+  if (!env.OWNER_EMAIL) return;
+  async function checkVisitor() {
+    const usage = await dailyUsage(env, identity, day);
+    const limit = dailyTokenLimit(env);
+    if (usage.tokenCount >= limit) {
+      const key = `tokens:${day}:${await sha256(identity)}`;
+      const label = identity === ANONYMOUS_USAGE_IDENTITY ? '訪客共用' : '已登入訪客';
+      await notifyUsage(env, key, day, label, usage.tokenCount, 'token', limit);
+    }
+  }
+  async function checkSite() {
+    const siteDay = taipeiDay();
+    const amount = await siteTokensToday(env);
+    await notifyUsage(env, `site-tokens:${siteDay}`, siteDay, '全站', amount, 'token', siteDayLimit(env));
+  }
+  await Promise.allSettled([checkVisitor(), checkSite()]);
+}
+
+async function chat(request, env, ctx) {
   const session = await guestSession(request, env);
   const body = await parseJson(request);
   const message = String(body.originalMessage ?? body.message ?? '').trim();
-  const anonymous = !session && body.anonymous === true;
-  if (!session && !anonymous) {
-    return json({ error: 'AI 訪客驗證已過期，請重新驗證' }, 401);
-  }
+  const anonymous = !session;
   const history = Array.isArray(body.history) ? body.history : [];
   if (!message) return json({ error: '請輸入問題' }, 400);
   if (message.length > 1200) return json({ error: '問題太長，請縮短到 1,200 字以內' }, 400);
@@ -783,54 +828,25 @@ async function chat(request, env) {
   const burst = await consumeRate(env, `chat:${requestIdentity}`, 1, 4 * 1000);
   if (!burst.ok) return json({ error: '請稍等幾秒再送出下一個問題' }, 429);
 
-  const english = prefersEnglish(message, history);
-  const tokenLimit = dailyTokenLimit(env);
+  const day = taipeiDay();
   const usageIdentity = anonymous ? ANONYMOUS_USAGE_IDENTITY : session.email;
-  const usage = await dailyUsage(env, usageIdentity);
-  if (usage.tokenCount >= tokenLimit) {
-    return json({ error: '今天的訪客 AI 共享額度已達上限，請明天再來' }, 429);
-  }
-  // Site-wide daily ceiling for the paid key: stop for everyone and tell the owner once a day.
-  const siteTokens = await siteTokensToday(env);
-  if (siteTokens >= siteDayLimit(env)) {
-    const alertOnce = await consumeRate(env, `ai-site-alert:${taipeiDay()}`, 1, 24 * 60 * 60 * 1000);
-    if (alertOnce.ok && env.OWNER_EMAIL) {
-      await sendTextEmail(env, env.OWNER_EMAIL, 'Kain³e AI 今日用量已達上限，已暫停', [
-        `今天（台北時間）Kain³e AI 全站已用 ${siteTokens.toLocaleString()} token，達到上限 ${siteDayLimit(env).toLocaleString()}。`,
-        '所有訪客的 AI 回答已暫停，明天會自動恢復。若是正常使用，可調高 Worker 變數 AI_SITE_DAY_TOKENS 後重新部署。',
-      ].join('\n')).catch(() => {});
-    }
-    return json({ error: `Kain³e AI 今天的使用量已達上限，已暫停回答，明天會自動恢復。（追溯碼 ${trace}）`, trace }, 503);
-  }
-
   let chatTurnsUsed = 1;
-
   if (anonymous) {
-    const networkRate = await consumeRate(
-      env,
-      `anonymous-chat:${taipeiDay()}:${requestIdentity}`,
-      ANONYMOUS_NETWORK_DAILY_LIMIT,
-      24 * 60 * 60 * 1000,
-    );
-    if (!networkRate.ok) {
-      return json({ error: '這個網路的免登入提問次數已用完，請驗證信箱後繼續' }, 429);
-    }
-    const globalRate = await consumeRate(
-      env,
-      `anonymous-chat-global:${taipeiDay()}`,
-      ANONYMOUS_GLOBAL_DAILY_LIMIT,
-      24 * 60 * 60 * 1000,
-    );
-    if (!globalRate.ok) {
-      return json({ error: '今天的訪客 AI 共享額度已達上限，請明天再來' }, 429);
-    }
+    await runAlert(ctx, countGuestQuestions(env, day, requestIdentity));
   } else {
-    const turn = await incrementChatTurn(env, session.email);
-    chatTurnsUsed = turn.count;
+    chatTurnsUsed = await incrementDailyCount(env, await chatTurnRateKey(session.email));
   }
+  try {
+    return await answerChat(env, { message, history, day, usageIdentity, trace, chatTurnsUsed });
+  } finally {
+    await runAlert(ctx, notifyTokenUsage(env, usageIdentity, day));
+  }
+}
 
+async function answerChat(env, { message, history, day, usageIdentity, trace, chatTurnsUsed }) {
+  const english = prefersEnglish(message, history);
   if (!isKaineScopeQuestion(message, history)) {
-    await recordDailyUsage(env, usageIdentity, usage.day);
+    await recordDailyUsage(env, usageIdentity, day);
     const answer = outOfScopeMessage(english);
     return json({
       ok: true,
@@ -842,7 +858,7 @@ async function chat(request, env) {
       limitReached: false,
       chatTurnsUsed,
       chatTurnLimit: null,
-      requiresVerification: anonymous,
+      requiresVerification: false,
     });
   }
 
@@ -865,7 +881,7 @@ async function chat(request, env) {
           ms: Date.now() - started, status: 'select_' + selection.status,
         });
         const tokens = billableTokens(selection.usage);
-        if (tokens) await recordDailyUsage(env, usageIdentity, usage.day, tokens, 0);
+        if (tokens) await recordDailyUsage(env, usageIdentity, day, tokens, 0);
         if (selection.ok) preferredSlugs = selection.slugs;
       }
     }
@@ -894,7 +910,7 @@ async function chat(request, env) {
     consumedTokens = Math.max(1, billableTokens(ai.usage));
   } else {
     const failedTokens = ai && billableTokens(ai.usage);
-    if (failedTokens) await recordDailyUsage(env, usageIdentity, usage.day, failedTokens, 0);
+    if (failedTokens) await recordDailyUsage(env, usageIdentity, day, failedTokens, 0);
     if (!env.GEMINI_API_KEY) {
       return json({ error: `Kain³e AI 暫時無法回應，請稍後再試。（追溯碼 ${trace}）`, trace }, 502);
     }
@@ -980,7 +996,7 @@ async function chat(request, env) {
     };
     consumedTokens = Math.max(1, billableTokens(geminiUsage));
     await logAi(env, { trace, who, provider: 'gemini', model, ...geminiUsage, ms: Date.now() - geminiStarted, status: answer ? 'ok' : 'empty', detail: ai ? 'fallback:' + ai.status : '' });
-    if (!answer) await recordDailyUsage(env, usageIdentity, usage.day, consumedTokens, 0);
+    if (!answer) await recordDailyUsage(env, usageIdentity, day, consumedTokens, 0);
   }
   if (!answer) return json({ error: `Kain³e AI 沒有產生回答，請換個方式再問一次（追溯碼 ${trace}）`, trace }, 502);
   answer = canonicalizeWikiLinks(answer, corpus);
@@ -992,7 +1008,7 @@ async function chat(request, env) {
     answer = ensureCollaborationContact(answer, english, email);
   }
 
-  await recordDailyUsage(env, usageIdentity, usage.day, consumedTokens);
+  await recordDailyUsage(env, usageIdentity, day, consumedTokens);
 
   return json({
     ok: true,
@@ -1004,7 +1020,7 @@ async function chat(request, env) {
     limitReached: false,
     chatTurnsUsed,
     chatTurnLimit: null,
-    requiresVerification: anonymous,
+    requiresVerification: false,
     trace,
   });
 }
@@ -1043,7 +1059,7 @@ export default {
       } else if (request.method === 'POST' && url.pathname === '/api/guest-ai/continue') {
         response = await continueChat(request, env);
       } else if (request.method === 'POST' && url.pathname === '/api/guest-ai/chat') {
-        response = await chat(request, env);
+        response = await chat(request, env, ctx);
       } else {
         response = json({ error: 'Not found' }, 404);
       }

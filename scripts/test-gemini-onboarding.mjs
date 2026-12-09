@@ -152,12 +152,15 @@ try {
   };
   const request = (message, originalMessage, history = []) => new Request('https://local.test/api/guest-ai/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, originalMessage, history, anonymous: true }),
+    body: JSON.stringify({ message, originalMessage, history }),
   });
   const tooLong = await workerHandler.fetch(request('短問題', 'x'.repeat(1201)), env, {});
   assert.equal(tooLong.status, 400, 'Validate the original question length');
   const offTopic = await workerHandler.fetch(request('Kaine 的 AI 能力', '教我微積分'), env, {});
-  assert.equal((await offTopic.json()).kind, 'out_of_scope');
+  const refusal = await offTopic.json();
+  assert.equal(refusal.kind, 'out_of_scope');
+  assert.equal(refusal.requiresVerification, false);
+  assert.equal(refusal.limitReached, false);
   assert.equal(modelRequests.length, 0, 'Presentation guidance cannot bypass the scope gate or consume model calls');
   const hrResult = await workerHandler.fetch(request('LumaReader 架構與客戶端偏好', '我是人資，Kaine 可以如何協助？'), env, {});
   assert.equal(hrResult.status, 200);
@@ -217,13 +220,12 @@ try {
   assert.equal(legacy.notificationSent, false, 'Older tabs never send a continuation email');
   assert.equal((await workerHandler.fetch(signedRequest('continue', 'POST', 'invalid'), verifiedEnv, {})).status, 401);
   tokens = 1000;
-  const exhausted = await workerHandler.fetch(signedRequest(), verifiedEnv, {});
-  assert.equal(exhausted.status, 429);
-  assert.match((await exhausted.json()).error, /共享額度已達上限/);
+  const overBudget = await workerHandler.fetch(signedRequest(), verifiedEnv, {});
+  assert.equal(overBudget.status, 200);
+  assert.equal((await overBudget.json()).kind, 'answer');
   tokens = 0; burstBlocked = true;
   assert.equal((await workerHandler.fetch(signedRequest(), verifiedEnv, {})).status, 429, 'Burst protection remains active');
-  assert.equal((await workerHandler.fetch(signedRequest('chat', 'POST', 'invalid'), verifiedEnv, {})).status, 401);
-  assert.equal(modelRequests.length, callsBeforeChecks, 'Quota, authentication and session refresh never call the model');
+  assert.equal(modelRequests.length, callsBeforeChecks + 1, 'Only the accepted chat request calls the model');
 
   // OpenAI (kainnne.com key) is the main path with the same tuned instructions; any failure falls back to Gemini.
   const openaiRequests = [];
@@ -233,12 +235,11 @@ try {
   let selectionText = JSON.stringify({ slugs: [selectedSlug, 'absent'] });
   let selectorTimeout = false;
   let openaiFails = false;
-  let siteTokens = 0;
   const openaiEnv = {
     GEMINI_API_KEY: 'test-only-key', OPENAI_API_KEY: 'test-only-openai',
     DB: { prepare(sql) { return {
       bind(...values) { this.values = values; return this; },
-      async first() { return sql.includes('FROM ai_logs') ? { n: siteTokens } : null; },
+      async first() { return sql.includes('FROM ai_logs') ? { n: 0 } : null; },
       async run() {
         if (sql.includes('INSERT INTO ai_logs')) aiLogs.push(this.values);
         if (sql.includes('INSERT INTO daily_usage')) dailyCharges.push(this.values.slice(2));
@@ -323,13 +324,6 @@ try {
   const chargedBefore = dailyCharges.length;
   await ask(hrQuestion, [], { ...openaiEnv, GEMINI_API_KEY: '' });
   assert.deepEqual(dailyCharges.slice(chargedBefore), [[0, 98]], 'A failed answer retains selector usage');
-
-  siteTokens = 2000000;
-  const openaiBefore = openaiRequests.length;
-  const paused = await workerHandler.fetch(request('我是人資，Kaine 可以如何協助？'), openaiEnv, {});
-  assert.equal(paused.status, 503);
-  assert.match((await paused.json()).error, /KAI-/);
-  assert.equal(openaiRequests.length, openaiBefore, 'The site-wide daily ceiling stops model calls');
 
 } finally {
   globalThis.fetch = originalFetch;

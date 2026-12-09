@@ -32,86 +32,6 @@ import '@fontsource/iansui/latin-400.css';
       </h1>
     </header>
 
-    <section id="gemini-unlock" class="gemini-card hidden mx-auto max-w-xl p-5 sm:p-7">
-      <span class="gemini-unlock-glow gemini-unlock-glow-a" aria-hidden="true"></span>
-      <span class="gemini-unlock-glow gemini-unlock-glow-b" aria-hidden="true"></span>
-      <div class="gemini-unlock-heading">
-        <h2 class="font-display text-xl font-bold text-berry-800" data-i18n="gemini.unlockTitle">
-          解鎖訪客 AI
-        </h2>
-        <p class="gemini-unlock-note" data-i18n="gemini.unlockPrivacy">
-          Email 僅用於訪客登入紀錄，不會額外蒐集或保存其他個人資訊。名字可以填寫暱稱，不需要使用真實姓名。
-        </p>
-      </div>
-
-      <form id="gemini-profile-form" class="space-y-4">
-        <label class="block text-sm font-semibold text-berry-800">
-          <span data-i18n="gemini.name">使用者名稱</span>
-          <input
-            id="gemini-name"
-            type="text"
-            class="search-input mt-2 py-3 text-sm"
-            maxlength="60"
-            autocomplete="name"
-            required
-            data-i18n-placeholder="gemini.namePlaceholder"
-            placeholder="請輸入你的名字"
-          />
-        </label>
-        <label class="block text-sm font-semibold text-berry-800">
-          <span data-i18n="gemini.email">電子信箱</span>
-          <input
-            id="gemini-email"
-            type="email"
-            class="search-input mt-2 py-3 text-sm"
-            autocomplete="email"
-            required
-            data-i18n-placeholder="gemini.emailPlaceholder"
-            placeholder="name@example.com"
-          />
-        </label>
-        <button
-          id="gemini-send-code"
-          type="submit"
-          class="gemini-primary w-full justify-center py-3"
-          data-i18n="gemini.sendCode"
-        >
-          寄送驗證碼
-        </button>
-      </form>
-
-      <form id="gemini-code-form" class="hidden space-y-4">
-        <p id="gemini-code-sent" class="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800"></p>
-        <label class="block text-sm font-semibold text-berry-800">
-          <span data-i18n="gemini.code">6 位數驗證碼</span>
-          <input
-            id="gemini-code"
-            type="text"
-            inputmode="numeric"
-            pattern="[0-9]{6}"
-            maxlength="6"
-            class="search-input mt-2 py-3 text-center text-xl tracking-[0.35em]"
-            autocomplete="one-time-code"
-            required
-            data-i18n-placeholder="gemini.codePlaceholder"
-            placeholder="000000"
-          />
-        </label>
-        <button
-          id="gemini-verify"
-          type="submit"
-          class="gemini-primary w-full justify-center py-3"
-          data-i18n="gemini.verify"
-        >
-          驗證並進入 Kain³e AI
-        </button>
-        <button id="gemini-back" type="button" class="btn-ghost w-full justify-center text-sm" data-i18n="gemini.back">
-          ← 修改資料
-        </button>
-      </form>
-      <p id="gemini-auth-message" class="mt-4 hidden text-center text-sm"></p>
-    </section>
-
     <section id="gemini-chat" class="gemini-window">
       <div class="gemini-chrome">
         <div class="gemini-chrome-copy">
@@ -164,12 +84,8 @@ import '@fontsource/iansui/latin-400.css';
   import {
     askGuestGemini,
     askGuestGeminiAnonymous,
-    fetchGuestAiMe,
     getGuestAiSession,
-    requestGuestAiCode,
     describeGuestAiMessage,
-    setGuestAiSession,
-    verifyGuestAiCode,
   } from '../scripts/guest-gemini-client.js';
 
   const providerRoot = document.querySelector('[data-provider]');
@@ -183,17 +99,6 @@ import '@fontsource/iansui/latin-400.css';
     if (identity) { identity.hidden = !key; identity.textContent = key ? t(key) : ''; }
   }
 
-  const unlock = document.getElementById('gemini-unlock');
-  const profileForm = document.getElementById('gemini-profile-form');
-  const codeForm = document.getElementById('gemini-code-form');
-  const nameInput = document.getElementById('gemini-name');
-  const emailInput = document.getElementById('gemini-email');
-  const codeInput = document.getElementById('gemini-code');
-  const sendCodeBtn = document.getElementById('gemini-send-code');
-  const verifyBtn = document.getElementById('gemini-verify');
-  const backBtn = document.getElementById('gemini-back');
-  const codeSent = document.getElementById('gemini-code-sent');
-  const authMessage = document.getElementById('gemini-auth-message');
   const chat = document.getElementById('gemini-chat');
   const identity = document.getElementById('gemini-identity');
   const output = document.getElementById('gemini-output');
@@ -203,16 +108,10 @@ import '@fontsource/iansui/latin-400.css';
   const fsToggle = document.getElementById('gemini-fs-toggle');
   const fsIcon = fsToggle?.querySelector('.gemini-fs-icon');
 
-  let pendingEmail = '';
   let running = false;
-  let authMessageState = null;
-  let codeSentState = null;
   let fullscreen = false;
   let mobileFullscreenLocked = false;
   let followLatest = true;
-  const ANONYMOUS_QUESTION_LIMIT = 5;
-  let anonymousQuestionsUsed = 0;
-  let pendingPostAuthMessage = '';
   let activeTopic = '';
   let topicTurns = 0;
   let selectedQuestion = '';
@@ -282,50 +181,6 @@ import '@fontsource/iansui/latin-400.css';
   output?.addEventListener('scroll', () => {
     followLatest = isOutputNearBottom();
   }, { passive: true });
-
-  if (unlock && window.matchMedia('(pointer: fine)').matches) {
-    unlock.addEventListener(
-      'pointermove',
-      (event) => {
-        const rect = unlock.getBoundingClientRect();
-        unlock.style.setProperty('--unlock-x', `${event.clientX - rect.left}px`);
-        unlock.style.setProperty('--unlock-y', `${event.clientY - rect.top}px`);
-      },
-      { passive: true },
-    );
-  }
-
-  function renderMessageState(element, state) {
-    if (!element || !state) return;
-    element.textContent = state.key ? t(state.key, state.vars) : state.raw;
-  }
-
-  function showAuthMessage(text, ok = false, fallbackKey = '') {
-    if (!authMessage) return;
-    authMessageState = describeGuestAiMessage(text, fallbackKey);
-    renderMessageState(authMessage, authMessageState);
-    authMessage.className = ok
-      ? 'mt-4 text-center text-sm text-emerald-700'
-      : 'mt-4 text-center text-sm text-red-600';
-  }
-
-  function showCodeSent(text) {
-    codeSentState = describeGuestAiMessage(text, 'gemini.codeSent');
-    renderMessageState(codeSent, codeSentState);
-  }
-
-  function clearAuthMessage() {
-    authMessageState = null;
-    authMessage?.classList.add('hidden');
-    if (authMessage) authMessage.textContent = '';
-  }
-
-  function setBusy(button, busy, fallback) {
-    if (!button) return;
-    button.disabled = busy;
-    if (busy) button.textContent = '…';
-    else button.textContent = fallback;
-  }
 
   function sanitizeRenderedMarkdown(markdown) {
     const template = document.createElement('template');
@@ -528,115 +383,22 @@ import '@fontsource/iansui/latin-400.css';
     return change;
   }
 
-  function openChat(session, { preserveConversation = false } = {}) {
-    unlock?.classList.add('hidden');
-    chat?.classList.remove('hidden');
+  function openChat(session) {
     syncMobileFullscreenMode();
     setFullscreen(mobileFullscreenLocked);
     if (identity) {
-      identity.hidden = false;
-      identity.textContent = `${session.name} · ${session.email}`;
+      identity.hidden = !session;
+      identity.textContent = session ? `${session.name} · ${session.email}` : '';
     }
-    if (!preserveConversation) {
-      history = [];
-      appendWelcome();
-    }
-    syncConversationControls();
-    if (!mobileFullscreenLocked && preserveConversation) chatInput?.focus();
-  }
-
-  function openAnonymousChat() {
-    unlock?.classList.add('hidden');
-    chat?.classList.remove('hidden');
-    syncMobileFullscreenMode();
-    setFullscreen(mobileFullscreenLocked);
-    if (identity) {
-      identity.textContent = '';
-      identity.hidden = true;
-    }
-    anonymousQuestionsUsed = 0;
-    history = [];
     appendWelcome();
     syncConversationControls();
   }
-
-  function openUnlock(nextMessage = '') {
-    pendingPostAuthMessage = String(nextMessage || '').trim();
-    mobileFullscreenLocked = false;
-    setFullscreen(false);
-    chat?.classList.add('hidden');
-    unlock?.classList.remove('hidden');
-    syncMobileFullscreenMode();
-    profileForm?.classList.remove('hidden');
-    codeForm?.classList.add('hidden');
-  }
-
-  profileForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    clearAuthMessage();
-    const name = String(nameInput?.value || '').trim();
-    const email = String(emailInput?.value || '').trim().toLowerCase();
-    setBusy(sendCodeBtn, true, t('gemini.sendCode'));
-    try {
-      const result = await requestGuestAiCode({ name, email });
-      pendingEmail = email;
-      showCodeSent(result.message);
-      profileForm.classList.add('hidden');
-      codeForm?.classList.remove('hidden');
-      codeInput?.focus();
-    } catch (error) {
-      showAuthMessage(error.message, false, 'gemini.errorSendCode');
-    } finally {
-      setBusy(sendCodeBtn, false, t('gemini.sendCode'));
-    }
-  });
-
-  codeForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    clearAuthMessage();
-    const code = String(codeInput?.value || '').trim();
-    setBusy(verifyBtn, true, t('gemini.verify'));
-    try {
-      const result = await verifyGuestAiCode({ email: pendingEmail, code });
-      const session = {
-        token: result.token,
-        name: result.name,
-        email: result.email,
-        expiresAt: result.expiresAt,
-      };
-      setGuestAiSession(session);
-      const shouldResume = anonymousQuestionsUsed > 0;
-      openChat(session, { preserveConversation: shouldResume });
-      const queuedMessage = pendingPostAuthMessage;
-      pendingPostAuthMessage = '';
-      if (queuedMessage && chatInput) {
-        chatInput.value = queuedMessage;
-        window.requestAnimationFrame(() => chatForm?.requestSubmit());
-      }
-    } catch (error) {
-      showAuthMessage(error.message, false, 'gemini.errorVerify');
-    } finally {
-      setBusy(verifyBtn, false, t('gemini.verify'));
-    }
-  });
-
-  backBtn?.addEventListener('click', () => {
-    clearAuthMessage();
-    codeForm?.classList.add('hidden');
-    profileForm?.classList.remove('hidden');
-  });
 
   chatForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (running || (isOpenAI && !openaiAvailable)) return;
     const message = String(chatInput?.value || '').trim();
     if (!message) return;
-
-    const verified = isOpenAI || Boolean(getGuestAiSession()?.token);
-    if (!verified && anonymousQuestionsUsed >= ANONYMOUS_QUESTION_LIMIT) {
-      openUnlock(message);
-      return;
-    }
 
     running = true;
     syncConversationControls();
@@ -658,14 +420,13 @@ import '@fontsource/iansui/latin-400.css';
       const requestMessage = prepareVisitorRequest(message, t('gemini.plainPreference'), selectedQuestion, history, getLocale() === 'en');
       const result = isOpenAI
         ? await askOpenAI(openaiApi, { message, history })
-        : verified
+        : getGuestAiSession()?.token
         ? await askGuestGemini({ message: requestMessage, history, originalMessage: message })
         : await askGuestGeminiAnonymous({ message: requestMessage, history, originalMessage: message });
       await markdownReady.catch(() => {});
       responseTimer.stop();
       appendMessage(result.answer, 'assistant');
       if (isOpenAI) showOpenAIState(result.incomplete ? 'openai.incomplete' : '');
-      if (!verified) anonymousQuestionsUsed += 1;
       if (result.kind === 'answer') {
         selectedQuestion = '';
         topicTurns += 1;
@@ -685,18 +446,13 @@ import '@fontsource/iansui/latin-400.css';
       }
       const raw = error.message || '';
       const described = describeGuestAiMessage(raw);
-      if (described.key === 'gemini.anonymousLimit') {
-        openUnlock(message);
-        showAuthMessage(raw, false, 'gemini.anonymousLimit');
-      }
       const friendly =
         /暫時無法回應|暫時無法讀取|服務暫時發生錯誤/.test(raw)
           ? t('gemini.tempError')
           : described.key
             ? t(described.key, described.vars)
             : raw || t('gemini.tempError');
-      if (described.key !== 'gemini.anonymousLimit') appendMessage(friendly, 'error');
-      if (described.key === 'gemini.errorSessionExpired') openUnlock();
+      appendMessage(friendly, 'error');
       if (chatInput) chatInput.value = message;
     } finally {
       running = false;
@@ -708,8 +464,6 @@ import '@fontsource/iansui/latin-400.css';
   document.addEventListener('wikinb:locale-change', () => {
     if (!isOpenAI) document.title = `${t('gemini.title')} · WikiNB`;
     if (isOpenAI) showOpenAIState(openaiStateKey);
-    renderMessageState(authMessage, authMessageState);
-    renderMessageState(codeSent, codeSentState);
     syncConversationControls();
     // Dynamic choices have data-i18n attributes. Translate them in place;
     // rebuilding the welcome screen would erase pending or failed questions.
@@ -717,8 +471,8 @@ import '@fontsource/iansui/latin-400.css';
 
   async function init() {
     if (!isOpenAI) document.title = `${t('gemini.title')} · WikiNB`;
+    openChat(isOpenAI ? null : getGuestAiSession());
     if (isOpenAI) {
-      openAnonymousChat();
       showOpenAIState('openai.checking');
       try {
         openaiAvailable = await checkOpenAI(openaiApi);
@@ -726,17 +480,6 @@ import '@fontsource/iansui/latin-400.css';
       } catch { showOpenAIState('openai.error.unavailable'); }
       syncConversationControls();
       return;
-    }
-    const session = getGuestAiSession();
-    if (!session) {
-      openAnonymousChat();
-      return;
-    }
-    try {
-      const me = await fetchGuestAiMe();
-      openChat({ ...session, ...me });
-    } catch {
-      openAnonymousChat();
     }
   }
 
@@ -845,7 +588,6 @@ import '@fontsource/iansui/latin-400.css';
     -webkit-text-fill-color: rgba(116, 83, 112, 0.46);
   }
 
-  .gemini-card,
   .gemini-window {
     border: 1px solid rgba(183, 148, 244, 0.25);
     border-radius: 1.5rem;
@@ -854,198 +596,6 @@ import '@fontsource/iansui/latin-400.css';
       0 18px 50px rgba(91, 70, 135, 0.1),
       0 0 32px rgba(110, 168, 255, 0.08);
     backdrop-filter: blur(16px);
-  }
-
-  #gemini-unlock {
-    --unlock-x: 50%;
-    --unlock-y: 35%;
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    padding: clamp(1.6rem, 4vw, 2.6rem);
-    border: 1px solid rgba(255, 255, 255, 0.8);
-    border-radius: 2rem;
-    background:
-      radial-gradient(circle 18rem at var(--unlock-x) var(--unlock-y), rgba(255, 255, 255, 0.7), transparent 74%),
-      linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(255, 250, 253, 0.56));
-    box-shadow:
-      0 30px 90px rgba(103, 59, 94, 0.16),
-      0 0 45px rgba(183, 148, 255, 0.1),
-      inset 0 1px rgba(255, 255, 255, 0.88);
-    backdrop-filter: blur(28px) saturate(1.32);
-  }
-
-  #gemini-unlock::before {
-    content: '';
-    position: absolute;
-    inset: 0.55rem;
-    z-index: -1;
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    border-radius: 1.55rem;
-    pointer-events: none;
-  }
-
-  .gemini-unlock-glow {
-    position: absolute;
-    z-index: -2;
-    width: 13rem;
-    height: 13rem;
-    border-radius: 50%;
-    opacity: 0.42;
-    filter: blur(2.7rem);
-    pointer-events: none;
-    animation: gemini-unlock-drift 9s ease-in-out infinite alternate;
-  }
-
-  .gemini-unlock-glow-a {
-    top: -6rem;
-    right: -3rem;
-    background: #ffc4dc;
-  }
-
-  .gemini-unlock-glow-b {
-    bottom: -7rem;
-    left: -3rem;
-    background: #cddcff;
-    animation-delay: -4s;
-  }
-
-  #gemini-unlock h2 {
-    display: inline-block;
-    color: transparent;
-    background: linear-gradient(105deg, #6ea8ff 0%, #b794ff 40%, #ff8fab 72%, #5eead4 100%);
-    background-clip: text;
-    -webkit-background-clip: text;
-    font-size: clamp(1.55rem, 4vw, 2.15rem);
-    letter-spacing: -0.035em;
-    filter: drop-shadow(0 9px 20px rgba(155, 114, 203, 0.14));
-  }
-
-  .gemini-unlock-heading {
-    position: relative;
-    z-index: 1;
-    margin-bottom: 1.4rem;
-    text-align: center;
-  }
-
-  .gemini-unlock-note {
-    max-width: 28rem;
-    margin: 0.75rem auto 0;
-    color: rgba(74, 32, 56, 0.7);
-    font-size: 0.82rem;
-    font-weight: 600;
-    line-height: 1.65;
-  }
-
-  #gemini-unlock form {
-    position: relative;
-    z-index: 1;
-  }
-
-  #gemini-unlock label {
-    color: #4a2038;
-    font-family: Quicksand, 'Noto Sans TC', sans-serif;
-    letter-spacing: 0.01em;
-  }
-
-  #gemini-unlock .search-input {
-    min-height: 3.65rem;
-    border: 1px solid rgba(255, 255, 255, 0.82);
-    border-radius: 1.2rem;
-    padding-inline: 1.1rem;
-    background: rgba(255, 255, 255, 0.62);
-    color: #4a2038;
-    box-shadow: inset 0 1px rgba(255, 255, 255, 0.82);
-    backdrop-filter: blur(14px);
-  }
-
-  #gemini-unlock .search-input:focus {
-    border-color: rgba(183, 148, 255, 0.52);
-    background: rgba(255, 255, 255, 0.82);
-    box-shadow:
-      0 0 0 0.25rem rgba(183, 148, 255, 0.1),
-      inset 0 1px rgba(255, 255, 255, 0.9);
-  }
-
-  #gemini-unlock .gemini-primary {
-    position: relative;
-    min-height: 3.65rem;
-    overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.82);
-    border-radius: 1.2rem;
-    background: linear-gradient(
-      120deg,
-      rgba(205, 220, 255, 0.9),
-      rgba(246, 200, 255, 0.92) 36%,
-      rgba(255, 183, 206, 0.92) 68%,
-      rgba(201, 255, 240, 0.86)
-    );
-    color: #482039;
-    box-shadow:
-      0 12px 30px rgba(156, 78, 143, 0.17),
-      inset 0 1px rgba(255, 255, 255, 0.8);
-    font-family: Quicksand, 'Noto Sans TC', sans-serif;
-    letter-spacing: 0.015em;
-  }
-
-  #gemini-unlock .gemini-primary::after {
-    content: '→';
-    margin-left: 0.65rem;
-    font-family: sans-serif;
-    font-size: 1rem;
-    font-weight: 500;
-    transition: transform 0.2s ease;
-  }
-
-  #gemini-unlock .gemini-primary:hover:not(:disabled),
-  #gemini-unlock .gemini-primary:focus-visible:not(:disabled),
-  #gemini-unlock .gemini-primary:active:not(:disabled) {
-    transform: translateY(-0.18rem);
-    box-shadow:
-      0 18px 40px rgba(156, 78, 143, 0.24),
-      inset 0 1px rgba(255, 255, 255, 0.9);
-  }
-
-  #gemini-unlock .gemini-primary:hover:not(:disabled)::after,
-  #gemini-unlock .gemini-primary:focus-visible:not(:disabled)::after {
-    transform: translateX(0.22rem);
-  }
-
-  #gemini-unlock #gemini-back {
-    min-height: 3.25rem;
-    border: 1px solid rgba(255, 255, 255, 0.78);
-    border-radius: 1.1rem;
-    background: rgba(255, 255, 255, 0.48);
-    box-shadow: inset 0 1px rgba(255, 255, 255, 0.72);
-  }
-
-  #gemini-unlock #gemini-code-sent {
-    border: 1px solid rgba(167, 243, 208, 0.72);
-    background: rgba(236, 253, 245, 0.72);
-    backdrop-filter: blur(12px);
-  }
-
-  .gemini-primary {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid rgba(183, 148, 244, 0.35);
-    border-radius: 9999px;
-    background: #fff;
-    color: #75569d;
-    font-weight: 800;
-    box-shadow: 0 8px 24px rgba(123, 97, 255, 0.12);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-  }
-
-  .gemini-primary:hover:not(:disabled),
-  .gemini-primary:focus-visible:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 12px 30px rgba(123, 97, 255, 0.18);
-  }
-
-  .gemini-primary:disabled {
-    cursor: wait;
-    opacity: 0.6;
   }
 
   .gemini-window {
@@ -1549,16 +1099,6 @@ import '@fontsource/iansui/latin-400.css';
       font-size: clamp(1.9rem, 10vw, 2.45rem);
     }
 
-    #gemini-unlock {
-      border-radius: 1.55rem;
-      padding: 1.4rem;
-    }
-
-    #gemini-unlock::before {
-      inset: 0.4rem;
-      border-radius: 1.2rem;
-    }
-
     .gemini-output {
       min-height: 0;
       padding: 0.75rem;
@@ -1584,17 +1124,8 @@ import '@fontsource/iansui/latin-400.css';
     }
   }
 
-  @keyframes gemini-unlock-drift {
-    to {
-      transform: translate3d(1.5rem, 1rem, 0) scale(1.08);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     :global(.gemini-choice), :global(.gemini-change-topic) { transition: none; }
     :global(.gemini-choice:hover:not(:disabled)) { transform: none; }
-    .gemini-unlock-glow {
-      animation: none;
-    }
   }
 </style>
