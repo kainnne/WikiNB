@@ -32,6 +32,7 @@ date: 2026-12-09
 - **Loop Engineering 導入**把 AI Agent 放進開發迴圈，協助團隊把實作、測試、除錯與文件整理做成可重複的流程。[[Projects/Workflow/loop-engineering]]
 - **企業 AI 導入**先協助員工認識當前的 AI 與 AI Agent，理解地端與雲端 AI 的差異，再依工作需求規劃導入方式。團隊的地端應用可從哲威揚算力平台了解。[[Projects/Products/zwy-compute-platform]]
 - **硬體與韌體開發**涵蓋互動裝置、結合 AI Agent 的智慧硬體與 B2B 客製，可一併處理電路、韌體及機構。
+- **群組聊天機器人**例如反霸凌 AI，在 LINE、Telegram 與 Discord 群組裡緩和衝突。[[Projects/Products/zwy-antibully-bot]]
 - **產品美術與介面設計**涵蓋團隊交付的軟體介面和硬體外觀，由成員親自設計、決定成品，AI 用於輔助製作。
 
 產品介面是整合開發的一部分。哲威揚不承接純網頁設計案。

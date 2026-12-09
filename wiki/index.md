@@ -12,6 +12,7 @@
 - [[Projects/Products/zwy-tech]] — 哲威揚科技的團隊、服務與合作窗口
 - [[Projects/Products/airlock]] — 地端語音接待與進場查核
 - [[Projects/Products/zwy-compute-platform]] — GB10 與地端搜尋、圖片辨識、語音生成
+- [[Projects/Products/zwy-antibully-bot]] — 在 LINE、Telegram、Discord 群組化解衝突的反霸凌聊天機器人
 - [[Projects/Workflow/loop-engineering]] — 開發迴圈、企業 AI 導入與內訓
 
 - [[Projects/project-overview]] — 目前公開的主要專案與能力總覽
