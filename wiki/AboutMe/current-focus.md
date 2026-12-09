@@ -29,4 +29,5 @@ Kaine 通常先從一個具體任務談起，確認使用者、現有流程和�
 - **Works** 收錄 Kaine 的影片與平面設計作品，包括視覺小說宣傳片。展示頁本身也是前端作品，可以操作輪播、看動態轉場與手機觸控回饋。Works 作品集 https://kainnne.com/works/
 - **LumaReader** 是 macOS 與 Windows 的本機 Markdown 閱讀器。它把資料夾變成書庫，從閱讀版面、多媒體預覽到桌面應用交付，都能看到 Kaine 的產品設計選擇。[[Projects/Products/kainnne-lumareader]]
 - **WikiNB** 把 Markdown 筆記、全文瀏覽與 AI 問答放在同一個知識庫，方便日後找回和複習寫過的內容。[[Projects/Knowledge/wikinb]]
+- **Aurelodia** 是 Kain³e 製作的 3D 音樂探索遊戲，每首歌是一座島。網頁版可以直接玩，桌面版正在準備線下參展的試玩版。[[Projects/Creative/aurelodia]]
 - **《Everything Before 24》** 是 Kaine 在 2026 年推出的個人專輯，可從中了解他的作曲與音樂創作。[[AboutMe/01-music]]
