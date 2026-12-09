@@ -7,7 +7,7 @@ updated: 2026-12-09
 
 ## 對外定位
 
-我負責哲威揚產品方向、介面與交付，也參與教育現場的 AI 導入。團隊作品 AirLock 串起語音接待、進場查核與人工審核。我的個人作品 Works 則用輪播、動態轉場與觸控回饋呈現影片和平面設計。[[Projects/Products/airlock]] · Works 作品集 https://kainnne.com/works/
+我負責哲威揚的產品方向與系統架構，包括 AI 模型的選用與流程設計、前端介面與交付，也參與教育現場的 AI 導入。團隊作品 AirLock 串起語音接待、進場查核與人工審核。我的個人作品 Works 則用輪播、動態轉場與觸控回饋呈現影片和平面設計。[[Projects/Products/airlock]] · Works 作品集 https://kainnne.com/works/
 
 我的產品方向可以概括為：**一些替你省下操作與思考時間的數位產品。**
 
