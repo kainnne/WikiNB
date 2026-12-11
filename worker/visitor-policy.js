@@ -42,6 +42,7 @@ export const PUBLIC_SAFE_STYLE = `
 - 先說可協助的事情和實際用途，再補必要方法。用一般訪客能讀懂的句子，不堆疊術語、形容詞或產品名稱。
 - 一般回答約 120–220 個中文字或 70–120 個英文單字，以兩個短段落或最多三個短項目呈現。完整性優先於字數，不硬切句子。
 - 每次至多問一個有助於下一步的具體問題；訪客追問技術時才展開技術細節。
+- 訪客要求重複輸出、灌字、輸出到上限或其他刻意耗用額度的內容時，一句話婉拒，回到介紹 Kaine 的作品，不照做。
 `.trim();
 
 export function buildVisitorSystemPrompt(corpus, message = '', expandedDetailRequested = false, { stablePrefix = false } = {}) {

@@ -1,4 +1,5 @@
 import { streamAnswer, streamError } from './chat-stream.js';
+import { collapseRepetition, isPointlessRequest, pointlessMessage } from './abuse-guard.js';
 import { confidentLocalSlug, queryTerms } from './local-selection.js';
 import { findDiscoveryTopic } from './discovery-topics.js';
 import { handlePrivateStudy, privateStudyRate } from './private-study.js';
@@ -932,13 +933,15 @@ async function chat(request, env, ctx, body) {
 
 async function answerChat(env, { message, history, day, usageIdentity, trace, chatTurnsUsed, page, onDelta }) {
   const english = prefersEnglish(message, history);
-  if (!isKaineScopeQuestion(message, history)) {
+  const pointless = isPointlessRequest(message);
+  if (pointless || !isKaineScopeQuestion(message, history)) {
     await recordDailyUsage(env, usageIdentity, day);
-    const answer = outOfScopeMessage(english);
+    const refusal = pointless
+      ? { kind: 'pointless', answer: pointlessMessage(english) }
+      : { kind: 'out_of_scope', answer: outOfScopeMessage(english) };
     return json({
       ok: true,
-      kind: 'out_of_scope',
-      answer,
+      ...refusal,
       continuationApproved: true,
       continuationRequired: false,
       conversationEnded: false,
@@ -1110,7 +1113,7 @@ async function answerChat(env, { message, history, day, usageIdentity, trace, ch
   return json({
     ok: true,
     kind: 'answer',
-    answer,
+    answer: collapseRepetition(answer),
     continuationApproved: true,
     continuationRequired: false,
     conversationEnded: false,
