@@ -1,3 +1,5 @@
+import { streamAnswer, streamError } from './chat-stream.js';
+import { confidentLocalSlug, queryTerms } from './local-selection.js';
 import { findDiscoveryTopic } from './discovery-topics.js';
 import { handlePrivateStudy, privateStudyRate } from './private-study.js';
 import { generatePrivateStudy } from './private-study-model.js';
@@ -20,6 +22,7 @@ const ANONYMOUS_USAGE_IDENTITY = '__anonymous_shared__';
 const ANONYMOUS_NETWORK_ALERT = 60;
 const ANONYMOUS_GLOBAL_ALERT = 300;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SERVICE_ERROR = '服務暫時發生錯誤。這通常是服務正在連線或暖機，屬於正常現象；請等待約 10 秒後再送一次。';
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -513,26 +516,39 @@ async function loadWikiPages(env) {
   return pages;
 }
 
-function queryTerms(text) {
-  const normalized = String(text || '').normalize('NFKC').toLowerCase();
-  const terms = new Set(
-    normalized.match(/[a-z0-9][a-z0-9+.#_-]{1,}/g) || [],
-  );
-  for (const segment of normalized.match(/[\p{Script=Han}]{2,}/gu) || []) {
-    for (let size = 2; size <= Math.min(4, segment.length); size += 1) {
-      for (let index = 0; index + size <= segment.length; index += 1) {
-        terms.add(segment.slice(index, index + size));
-      }
-    }
+// Index and body files are public build artifacts. Only cache successful reads.
+async function wikiFile(env, path) {
+  const url = new URL('../ai/' + path, env.WIKI_SEARCH_URL || 'https://wikinb.kainnne.com/search/');
+  const key = new Request('https://cache.kainnne.local/ai/' + encodeURIComponent(url.href));
+  const cached = await caches.default.match(key);
+  if (cached) return cached.json();
+  const response = await fetch(url.href);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`WikiNB HTTP ${response.status}`);
+  const data = await response.json();
+  await caches.default.put(key, json(data, 200, { 'Cache-Control': 'public, max-age=600' }));
+  return data;
+}
+
+async function loadSelectedCorpus(env, pages, question, intent, preferredSlugs) {
+  const selected = selectCorpusPages(pages, question, intent, preferredSlugs);
+  const hydrated = await Promise.all(selected.map(async page => {
+    if (typeof page.bodyText === 'string') return page; // legacy search index
+    const path = page.slug.split('/').map(encodeURIComponent).join('/');
+    const body = await wikiFile(env, `pages/${path}.json`);
+    return body && { ...page, ...body };
+  }));
+  if (hydrated.some(page => !page)) {
+    return buildRelevantCorpus(await loadWikiPages(env), question, 9000, intent, preferredSlugs);
   }
-  return [...terms].slice(0, 80);
+  return formatCorpus(hydrated, question, 9000, intent);
 }
 
 function pageRelevance(page, terms) {
   const title = String(page.title || '').toLowerCase();
   const description = String(page.description || '').toLowerCase();
   const tags = (page.tags || []).join(' ').toLowerCase();
-  const body = String(page.bodyText || '').toLowerCase();
+  const body = String(page.bodyText || page.excerpt || '').toLowerCase();
   let score = 0;
   for (const term of terms) {
     if (title.includes(term)) score += 8;
@@ -627,13 +643,12 @@ function retrievalQuestion(message, history) {
 }
 
 function buildRelevantCorpus(pages, question, maxChars = 9000, intent = visitorIntent(question), preferredSlugs = []) {
-  if (!Array.isArray(pages) || pages.length === 0) {
-    return '（目前沒有可用的公開筆記）';
-  }
-  const availablePages = pages.filter(isPublicWikiPage);
-  if (intent === 'introduction') maxChars = Math.min(maxChars, 6500);
+  return formatCorpus(selectCorpusPages(pages, question, intent, preferredSlugs), question, maxChars, intent);
+}
+
+function selectCorpusPages(pages, question, intent, preferredSlugs = []) {
+  const availablePages = Array.isArray(pages) ? pages.filter(isPublicWikiPage) : [];
   const terms = queryTerms(question);
-  const detailTerms = queryTerms(String(question).split('\n').at(-1));
   const ranked = availablePages
     .map((page, index) => ({ page, index, score: pageRelevance(page, terms) }))
     .sort((a, b) => b.score - a.score || a.index - b.index);
@@ -703,6 +718,12 @@ function buildRelevantCorpus(pages, question, maxChars = 9000, intent = visitorI
     ranked.forEach((item) => add(item.page));
   }
 
+  return selected;
+}
+
+function formatCorpus(selected, question, maxChars, intent) {
+  if (intent === 'introduction') maxChars = Math.min(maxChars, 6500);
+  const detailTerms = queryTerms(String(question).split('\n').at(-1));
   const chunks = [];
   let used = 0;
   for (const page of selected) {
@@ -875,20 +896,21 @@ export function pageContextBlock(page, english) {
   return lines.join('\n');
 }
 
-async function chat(request, env, ctx) {
+async function chat(request, env, ctx, body) {
   const session = await guestSession(request, env);
-  const body = await parseJson(request);
   const message = String(body.originalMessage ?? body.message ?? '').trim();
   const anonymous = !session;
   const history = Array.isArray(body.history) ? body.history : [];
-  if (!message) return json({ error: '請輸入問題' }, 400);
-  if (message.length > 1200) return json({ error: '問題太長，請縮短到 1,200 字以內' }, 400);
+  const streaming = body.stream === true;
+  const reject = (error, status) => streaming ? streamError(error, status) : json({ error }, status);
+  if (!message) return reject('請輸入問題', 400);
+  if (message.length > 1200) return reject('問題太長，請縮短到 1,200 字以內', 400);
   const page = sanitizePage(body.page);
 
   const requestIdentity = anonymous ? await sha256(clientIp(request)) : session.tokenHash;
   const trace = traceId();
   const burst = await consumeRate(env, `chat:${requestIdentity}`, 1, 4 * 1000);
-  if (!burst.ok) return json({ error: '請稍等幾秒再送出下一個問題' }, 429);
+  if (!burst.ok) return reject('請稍等幾秒再送出下一個問題', 429);
 
   const day = taipeiDay();
   const usageIdentity = anonymous ? ANONYMOUS_USAGE_IDENTITY : session.email;
@@ -898,14 +920,17 @@ async function chat(request, env, ctx) {
   } else {
     chatTurnsUsed = await incrementDailyCount(env, await chatTurnRateKey(session.email));
   }
-  try {
-    return await answerChat(env, { message, history, day, usageIdentity, trace, chatTurnsUsed, page });
-  } finally {
-    await runAlert(ctx, notifyTokenUsage(env, usageIdentity, day));
+  async function run(onDelta) {
+    try {
+      return await answerChat(env, { message, history, day, usageIdentity, trace, chatTurnsUsed, page, onDelta });
+    } finally {
+      await runAlert(ctx, notifyTokenUsage(env, usageIdentity, day));
+    }
   }
+  return streaming ? streamAnswer(run, ctx, trace) : run();
 }
 
-async function answerChat(env, { message, history, day, usageIdentity, trace, chatTurnsUsed, page }) {
+async function answerChat(env, { message, history, day, usageIdentity, trace, chatTurnsUsed, page, onDelta }) {
   const english = prefersEnglish(message, history);
   if (!isKaineScopeQuestion(message, history)) {
     await recordDailyUsage(env, usageIdentity, day);
@@ -928,12 +953,14 @@ async function answerChat(env, { message, history, day, usageIdentity, trace, ch
   let corpus;
   const expandedDetailRequested = requestsExpandedDetail(message);
   try {
-    const pages = await loadWikiPages(env);
+    const pages = await wikiFile(env, 'index.json') ?? await loadWikiPages(env);
     const retrievalMessage = page ? `${message}\n${[page.section, page.title].filter(Boolean).join(' ')}` : message;
     const question = retrievalQuestion(retrievalMessage, history);
     let preferredSlugs;
-    if (env.OPENAI_API_KEY && !findDiscoveryTopic(isShortFollowup(message) ? question : retrievalMessage)) {
-      const catalog = buildCatalog(pages);
+    if (!findDiscoveryTopic(isShortFollowup(message) ? question : retrievalMessage)) {
+      const localSlug = confidentLocalSlug(pages, message, page);
+      if (localSlug) preferredSlugs = [localSlug];
+      const catalog = !localSlug && env.OPENAI_API_KEY ? buildCatalog(pages) : '';
       if (catalog) {
         const started = Date.now();
         const selection = await openaiSelectPages(env, {
@@ -948,7 +975,7 @@ async function answerChat(env, { message, history, day, usageIdentity, trace, ch
         if (selection.ok) preferredSlugs = selection.slugs;
       }
     }
-    corpus = buildRelevantCorpus(pages, question, 9000, visitorIntent(message), preferredSlugs);
+    corpus = await loadSelectedCorpus(env, pages, question, visitorIntent(message), preferredSlugs);
   } catch (error) {
     console.error('Wiki corpus failed', error);
     return json({
@@ -958,13 +985,19 @@ async function answerChat(env, { message, history, day, usageIdentity, trace, ch
   }
 
   const started = Date.now();
-  const instructions = systemPrompt(corpus, expandedDetailRequested, message) +
-    (page ? `\n\n${pageContextBlock(page, english)}` : '');
+  const pageBlock = page ? `\n\n${pageContextBlock(page, english)}` : '';
   let answer = '';
   let finishReason = '';
   let consumedTokens = 0;
-  // Main path: OpenAI with the kainnne.com key. Any failure falls back to Gemini below, so visitors still get an answer.
-  const ai = env.OPENAI_API_KEY ? await openaiAnswer(env, { instructions, history, message }) : null;
+  let startedText = false;
+  const ai = env.OPENAI_API_KEY ? await openaiAnswer(env, {
+    instructions: buildVisitorSystemPrompt(corpus, message, expandedDetailRequested, { stablePrefix: true }) + pageBlock,
+    history, message,
+    onDelta: onDelta && (text => {
+      startedText = true;
+      onDelta(text);
+    }),
+  }) : null;
   if (ai) {
     await logAi(env, { trace, who, provider: 'openai', model: ai.model, ...ai.usage, ms: Date.now() - started, status: ai.status, detail: ai.detail });
   }
@@ -975,7 +1008,7 @@ async function answerChat(env, { message, history, day, usageIdentity, trace, ch
   } else {
     const failedTokens = ai && billableTokens(ai.usage);
     if (failedTokens) await recordDailyUsage(env, usageIdentity, day, failedTokens, 0);
-    if (!env.GEMINI_API_KEY) {
+    if (startedText || !env.GEMINI_API_KEY) {
       return json({ error: `Kain³e AI 暫時無法回應，請稍後再試。（追溯碼 ${trace}）`, trace }, 502);
     }
     const model = env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
@@ -993,7 +1026,7 @@ async function answerChat(env, { message, history, day, usageIdentity, trace, ch
           systemInstruction: {
             parts: [
               {
-                text: instructions,
+                text: systemPrompt(corpus, expandedDetailRequested, message) + pageBlock,
               },
             ],
           },
@@ -1103,6 +1136,7 @@ export default {
 
     const url = new URL(request.url);
     let response;
+    let streamRequested = false;
     try {
       if (url.pathname.startsWith('/api/private-study/')) {
         response = await handlePrivateStudy(request, env, { guestSession, consumeRate: privateStudyRate, generate: (...args) => generatePrivateStudy(...args, { dailyUsage, dailyTokenLimit }) });
@@ -1123,16 +1157,15 @@ export default {
       } else if (request.method === 'POST' && url.pathname === '/api/guest-ai/continue') {
         response = await continueChat(request, env);
       } else if (request.method === 'POST' && url.pathname === '/api/guest-ai/chat') {
-        response = await chat(request, env, ctx);
+        const body = await parseJson(request);
+        streamRequested = body?.stream === true;
+        response = await chat(request, env, ctx, body);
       } else {
         response = json({ error: 'Not found' }, 404);
       }
     } catch (error) {
       console.error('Unhandled worker error', error);
-      response = json({
-        error:
-          '服務暫時發生錯誤。這通常是服務正在連線或暖機，屬於正常現象；請等待約 10 秒後再送一次。',
-      }, 500);
+      response = streamRequested ? streamError(SERVICE_ERROR, 500) : json({ error: SERVICE_ERROR }, 500);
     }
 
     const headers = new Headers(response.headers);

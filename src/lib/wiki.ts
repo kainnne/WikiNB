@@ -44,6 +44,8 @@ type WikiMetaEntry = {
   title?: string;
   description?: string;
   tags?: string[];
+  aliases?: string[];
+  keywords?: string[];
 };
 
 function loadWikiMeta(): Record<string, WikiMetaEntry> {
@@ -67,6 +69,8 @@ export interface WikiPage {
   type: 'note' | 'learning';
   status: 'active' | 'completed' | 'paused' | 'archived';
   tags: string[];
+  aliases?: string[];
+  keywords?: string[];
   date: string;
   updated?: string;
   priority?: 'high' | 'medium' | 'low';
@@ -183,6 +187,12 @@ function uniqueTags(tags: string[]): string[] {
     out.push(t);
   }
   return out;
+}
+
+function metadataTerms(...values: unknown[]): string[] | undefined {
+  const terms = uniqueTags(values.flatMap(value => Array.isArray(value) ? value : [value])
+    .filter((term): term is string => typeof term === 'string'));
+  return terms.length ? terms : undefined;
 }
 
 function extractH1Title(body: string): string | undefined {
@@ -305,6 +315,8 @@ function parseWikiFile(filePath: string, slug: string): WikiPage {
     type: (data.type as WikiPage['type']) || 'note',
     status: (data.status as WikiPage['status']) || 'active',
     tags,
+    aliases: metadataTerms(meta.aliases, data.aliases),
+    keywords: metadataTerms(meta.keywords, data.keywords),
     date,
     // 沒有 updated 欄位時，用 git 最後提交日，才能反映真實「最近更新」
     updated: formatDateField(data.updated) || gitDate,

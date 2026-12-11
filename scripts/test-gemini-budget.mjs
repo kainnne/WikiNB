@@ -108,8 +108,8 @@ assert.match(chatPolicy, /outOfScopeMessage/);
 assert.match(chatPolicy, /PROJECT_DISCUSSION/);
 assert.match(chatPolicy, /OPEN_ENDED_EXTENSION/);
 assert.match(chatPolicy, /模糊問題交給 Gemini 依公開 WikiNB 與系統規則判斷/);
-assert.match(guestClient, /askGuestGeminiAnonymous\(\{ message, history, originalMessage = message \}\)/);
-assert.match(page, /askGuestGeminiAnonymous\(\{ message: requestMessage, history, originalMessage: message \}\)/);
+assert.match(guestClient, /askGuestGeminiAnonymous\(\{ message, history, originalMessage = message, stream, onDelta \}\)/);
+assert.match(page, /askGuestGeminiAnonymous\(guestRequest\)/);
 assert.match(worker, /不要因為問題沒有命中特定專案名稱或固定關鍵字就拒答/);
 
 const retiredSourceIds = new Set([

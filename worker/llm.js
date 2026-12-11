@@ -1,3 +1,4 @@
+import { readEvents } from '../src/lib/sse.js';
 import { parseSelection } from './wiki-catalog.js';
 
 // Model access for Kain³e AI.
@@ -29,8 +30,26 @@ export function extractOpenAIText(data) {
     .map((item) => item.text || '').join('').trim();
 }
 
+async function readOpenAIStream(response, onDelta) {
+  for await (const { data } of readEvents(response.body)) {
+    const event = JSON.parse(data);
+    switch (event.type) {
+      case 'response.output_text.delta':
+        if (event.delta) onDelta(event.delta);
+        break;
+      case 'response.completed':
+      case 'response.incomplete':
+      case 'response.failed':
+        return event.response;
+      case 'error':
+        return { status: 'failed', error: { code: event.code } };
+    }
+  }
+  throw new Error('OpenAI stream ended before a terminal event');
+}
+
 // One call, never retried automatically: a timeout does not prove the request was unbilled.
-async function requestOpenAI(env, { model, instructions, input, maxOutput, cacheKey, timeout }) {
+async function requestOpenAI(env, { model, instructions, input, maxOutput, cacheKey, timeout, onDelta }) {
   const usage = { input: 0, output: 0, cached: 0 };
   let response, data;
   try {
@@ -44,11 +63,12 @@ async function requestOpenAI(env, { model, instructions, input, maxOutput, cache
         reasoning: { effort: 'low' },
         max_output_tokens: maxOutput,
         store: false,
+        ...(onDelta && { stream: true }),
         prompt_cache_key: cacheKey,
       }),
       signal: AbortSignal.timeout(timeout),
     });
-    data = await response.json();
+    data = response.ok && onDelta ? await readOpenAIStream(response, onDelta) : await response.json();
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
     let status = timedOut ? 'timeout' : 'network';
@@ -59,17 +79,18 @@ async function requestOpenAI(env, { model, instructions, input, maxOutput, cache
   usage.output = Number(data?.usage?.output_tokens || 0);
   usage.cached = Number(data?.usage?.input_tokens_details?.cached_tokens || 0);
   if (!response.ok) return { ok: false, model, usage, status: `http_${response.status}`, detail: String(data?.error?.code || '') };
+  if (onDelta && data?.status === 'failed') return { ok: false, model, usage, status: 'failed', detail: String(data.error?.code || '') };
   const answer = extractOpenAIText(data);
   if (!answer) return { ok: false, model, usage, status: 'empty' };
   return { ok: true, model, usage, answer, incomplete: data.status === 'incomplete', status: 'ok' };
 }
 
-export function openaiAnswer(env, { instructions, history = [], message, maxOutput = OPENAI_MAX_OUTPUT, cacheKey = 'kaine-ai' }) {
+export function openaiAnswer(env, { instructions, history = [], message, maxOutput = OPENAI_MAX_OUTPUT, cacheKey = 'kaine-ai', onDelta }) {
   return requestOpenAI(env, {
     model: env.OPENAI_MODEL || OPENAI_MODEL_DEFAULT,
     instructions,
     input: [...openaiTurns(history), { role: 'user', content: message }],
-    maxOutput, cacheKey, timeout: 45000,
+    maxOutput, cacheKey, onDelta, timeout: 45000,
   });
 }
 

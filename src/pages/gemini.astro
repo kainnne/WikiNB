@@ -415,17 +415,32 @@ import '@fontsource/iansui/latin-400.css';
     appendMessage(message, 'user');
     scrollToLatest({ force: true });
     const responseTimer = startResponseTimer();
+    let partialBubble;
+    function onDelta(text) {
+      if (!partialBubble) {
+        responseTimer.stop();
+        partialBubble = appendMessage('', 'assistant');
+      }
+      partialBubble.append(text);
+      scrollToLatest({ behavior: 'auto' });
+    }
 
     try {
       const requestMessage = prepareVisitorRequest(message, t('gemini.plainPreference'), selectedQuestion, history, getLocale() === 'en');
+      const guestRequest = { message: requestMessage, history, originalMessage: message, stream: true, onDelta };
       const result = isOpenAI
         ? await askOpenAI(openaiApi, { message, history })
         : getGuestAiSession()?.token
-        ? await askGuestGemini({ message: requestMessage, history, originalMessage: message })
-        : await askGuestGeminiAnonymous({ message: requestMessage, history, originalMessage: message });
+        ? await askGuestGemini(guestRequest)
+        : await askGuestGeminiAnonymous(guestRequest);
       await markdownReady.catch(() => {});
       responseTimer.stop();
-      appendMessage(result.answer, 'assistant');
+      if (partialBubble) {
+        partialBubble.innerHTML = sanitizeRenderedMarkdown(result.answer);
+        scrollToLatest();
+      } else {
+        appendMessage(result.answer, 'assistant');
+      }
       if (isOpenAI) showOpenAIState(result.incomplete ? 'openai.incomplete' : '');
       if (result.kind === 'answer') {
         selectedQuestion = '';
@@ -436,6 +451,7 @@ import '@fontsource/iansui/latin-400.css';
       }
       if (result.kind === 'answer') appendFollowups();
     } catch (error) {
+      partialBubble?.parentElement?.remove();
       responseTimer.stop();
       if (isOpenAI) {
         if (error.code === 'budget_exhausted') openaiAvailable = false;

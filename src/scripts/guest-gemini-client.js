@@ -1,3 +1,5 @@
+import { readEvents } from '../lib/sse.js';
+
 const GUEST_AI_SESSION_KEY = 'wikinb_guest_ai_session_v1';
 
 const GUEST_AI_MESSAGE_KEYS = new Map([
@@ -84,7 +86,16 @@ export function clearGuestAiSession() {
   document.dispatchEvent(new CustomEvent('wikinb:guest-ai-change'));
 }
 
-async function guestAiFetch(path, options = {}, authenticated = false) {
+async function readChatResult(response, onDelta) {
+  for await (const { event, data } of readEvents(response.body)) {
+    const payload = JSON.parse(data);
+    if (event === 'delta') onDelta?.(payload.text);
+    if (event === 'done' || event === 'error') return payload;
+  }
+  throw new Error('目前無法連線 Kainnne x Gemini，請稍後再試');
+}
+
+async function guestAiFetch(path, options = {}, authenticated = false, onDelta) {
   const base = guestAiUrl();
   if (!base) throw new Error('Kainnne x Gemini 尚未設定服務網址');
 
@@ -105,11 +116,13 @@ async function guestAiFetch(path, options = {}, authenticated = false) {
     throw new Error('目前無法連線 Kainnne x Gemini，請稍後再試');
   }
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 401) clearGuestAiSession();
+  const streaming = response.headers.get('Content-Type')?.startsWith('text/event-stream');
+  const data = streaming ? await readChatResult(response, onDelta) : await response.json().catch(() => ({}));
+  if (!response.ok || (streaming && data.error)) {
+    const status = (streaming && data.status) || response.status;
+    if (status === 401) clearGuestAiSession();
     const error = new Error(data.error || `HTTP ${response.status}`);
-    error.status = response.status;
+    error.status = status;
     throw error;
   }
   return data;
@@ -138,20 +151,20 @@ export function studyAccess() { return guestAiFetch('/api/private-study/status',
 export function redeemStudyInvite(code) { return guestAiFetch('/api/private-study/redeem', { method: 'POST', body: JSON.stringify({ code }) }, true); }
 export function askPrivateStudy(payload) { return guestAiFetch('/api/private-study/chat', { method: 'POST', body: JSON.stringify(payload) }, true); }
 
-export function askGuestGemini({ message, history, originalMessage = message }) {
+export function askGuestGemini({ message, history, originalMessage = message, stream, onDelta }) {
   return guestAiFetch(
     '/api/guest-ai/chat',
     {
       method: 'POST',
-      body: JSON.stringify({ message, history, originalMessage }),
+      body: JSON.stringify({ message, history, originalMessage, stream }),
     },
-    true,
+    true, onDelta,
   );
 }
 
-export function askGuestGeminiAnonymous({ message, history, originalMessage = message }) {
+export function askGuestGeminiAnonymous({ message, history, originalMessage = message, stream, onDelta }) {
   return guestAiFetch('/api/guest-ai/chat', {
     method: 'POST',
-    body: JSON.stringify({ message, history, originalMessage, anonymous: true }),
-  });
+    body: JSON.stringify({ message, history, originalMessage, stream, anonymous: true }),
+  }, false, onDelta);
 }
