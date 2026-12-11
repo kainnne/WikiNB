@@ -9,7 +9,7 @@
     "enabled": true
   },
   "vars": {
-    "ALLOWED_ORIGINS": "https://wikinb.kainnne.com,https://kainnne.github.io,http://localhost:4321",
+    "ALLOWED_ORIGINS": "https://wikinb.kainnne.com,https://kainnne.github.io,http://localhost:4321,https://kainnne.com,https://www.kainnne.com,https://kainnne-portal.pages.dev,http://localhost:4318",
     "OWNER_EMAIL": "ryanzhu@kainnne.com",
     "EMAIL_FROM": "Kain³e AI <login@auth.kainnne.com>",
     "EMAIL_REPLY_TO": "ryanzhu@kainnne.com",
