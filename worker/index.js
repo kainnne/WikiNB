@@ -32,13 +32,27 @@ function json(data, status = 200, headers = {}) {
   });
 }
 
-function allowedOrigin(request, env) {
+// Any https://kainnne.com or https://<sub>.kainnne.com site may call the shared
+// Kain³e AI (Kaine 2026-12-11). Kang Chiao sites (*.kcis.kainnne.com) use their
+// own Worker and key, so they are excluded. ALLOWED_ORIGINS adds exact extras
+// such as localhost or pages.dev previews.
+export function isKainnneOrigin(origin) {
+  let url;
+  try { url = new URL(origin); } catch { return false; }
+  if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
+  if (url.origin !== origin) return false;
+  const host = url.hostname.toLowerCase();
+  if (host === 'kcis.kainnne.com' || host.endsWith('.kcis.kainnne.com')) return false;
+  return host === 'kainnne.com' || host.endsWith('.kainnne.com');
+}
+
+export function allowedOrigin(request, env) {
   const origin = request.headers.get('Origin') || '';
   const allowed = String(env.ALLOWED_ORIGINS || '')
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
-  return allowed.includes(origin) ? origin : '';
+  return allowed.includes(origin) || isKainnneOrigin(origin) ? origin : '';
 }
 
 function corsHeaders(request, env) {

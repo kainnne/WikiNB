@@ -7,7 +7,7 @@ import { isKaineScopeQuestion } from '../worker/chat-policy.js';
 import { visitorIntent, visitorGuidance, buildVisitorSystemPrompt, shouldOfferContact } from '../worker/visitor-policy.js';
 import workerHandler from '../worker/index.js';
 
-assert.deepEqual(GEMINI_INITIAL_TOPICS, ['about', 'company', 'aurelodia', 'airlock', 'wikinb']);
+assert.deepEqual(GEMINI_INITIAL_TOPICS, ['about', 'company', 'aurelodia', 'airlock', 'wikinb', 'routing']);
 assert.deepEqual(new Set(GEMINI_TOPICS), new Set(DISCOVERY_TOPICS.map(topic => topic.id)));
 const categoryById = new Map(DISCOVERY_TOPICS.map(topic => [topic.id, topic.category]));
 for (const id of GEMINI_TOPICS) {
@@ -22,6 +22,17 @@ for (const id of GEMINI_TOPICS) {
 for (const id of ['company', 'airlock', 'platform', 'loop', 'contact', 'portfolio', 'workstyle', 'interview', 'reader']) {
   assert.notEqual(promptIcon(id), promptIcon('about'), `Preserve the existing icon for ${id}`);
 }
+assert.notEqual(promptIcon('routing'), promptIcon('about'));
+
+for (const [question, id] of [
+  ['Kaine 怎麼分配 Claude 和 GPT 來省額度？', 'routing'],
+  ['How does Kaine split work across Claude and GPT to save quota?', 'routing'],
+  ['Kaine 怎麼跟團隊和 AI 分工？', 'workstyle'],
+  ['How does Kaine split work between his team and AI?', 'workstyle'],
+  ['想了解 Claude 和 Codex 的模型分配', 'routing'],
+  ['Tell me about model routing in the mock interview', 'routing'],
+  ['Tell me about the mock interview', 'interview'],
+]) assert.equal(findDiscoveryTopic(question)?.id, id, question);
 
 for (const [question, intent] of [
   ['請介紹 Kaine 的主要專長', 'introduction'],

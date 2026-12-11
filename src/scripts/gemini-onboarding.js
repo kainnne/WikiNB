@@ -2,11 +2,12 @@
 import { isKaineScopeQuestion } from '../../worker/chat-policy.js';
 import { visitorGuidance } from '../../worker/visitor-policy.js';
 
-export const GEMINI_INITIAL_TOPICS = ['about', 'company', 'aurelodia', 'airlock', 'wikinb'];
+export const GEMINI_INITIAL_TOPICS = ['about', 'company', 'aurelodia', 'airlock', 'wikinb', 'routing'];
 
 export const GEMINI_FOLLOWUPS = {
   about: ['company', 'aurelodia', 'workstyle'],
   workstyle: ['interview', 'loop', 'wikinb'],
+  routing: ['workstyle', 'loop', 'wikinb'],
   interview: ['workstyle', 'about', 'loop'],
   learning: ['wikinb', 'workstyle', 'portfolio'],
   company: ['airlock', 'antibully', 'about'],

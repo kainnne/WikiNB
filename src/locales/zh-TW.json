@@ -200,6 +200,7 @@
   "gemini.plainPreference": "請用清楚且有專業感的繁體中文，約 120–220 字。先說 Kaine 可負責的工作與具體成果，再說合作起點。預設是尋求協助，不是自學；明確問操作才教學。依公開能力提出建議，不編造實績、方案、承接或成效。",
   "gemini.entry.about.question": "Kaine 是誰？現在在做哪些事？",
   "gemini.entry.workstyle.question": "Kaine 怎麼跟團隊和 AI 分工？",
+  "gemini.entry.routing.question": "Kaine 怎麼分配 Claude 和 GPT 來省額度？",
   "gemini.entry.interview.question": "Kaine 被質疑時會怎麼回應？",
   "gemini.entry.learning.question": "AI 時代的前端入門在教什麼？",
   "gemini.entry.company.question": "哲威揚科技在做什麼？",

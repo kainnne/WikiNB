@@ -6,6 +6,7 @@ import zh from '../src/locales/zh-TW.json' with { type: 'json' };
 export const DISCOVERY_TOPICS = [
   ['about', 'kaine', 'AboutMe/current-focus'],
   ['workstyle', 'kaine', 'AboutMe/04-collaboration-and-workstyle'],
+  ['routing', 'kaine', 'Projects/Workflow/multi-model-routing'],
   ['interview', 'kaine', 'Projects/Workflow/ai-interview-self-observation'],
   ['learning', 'kaine', 'Learning/ai-first-frontend-foundations'],
   ['company', 'zwy', 'Projects/Products/zwy-tech'],
@@ -43,6 +44,7 @@ const namedTopics = [
   ['wikinb', /WikiNB/iu],
   ['music', /專輯|作曲|Everything Before 24/iu],
   ['learning', /前端入門|ai-first frontend/iu],
+  ['routing', /多模型|模型分配|額度分配|(?:Claude|Codex).{0,12}(?:GPT|OpenAI|Codex|Claude)|model routing|multi-model/iu],
   ['interview', /模[擬拟]面[試试]|面[試试](?:[紀纪][錄录]|[專专]案|[實实][驗验])|mock[ -]?interview|interview simulation|口[語语]自我[觀观]察|思考(?:方式|模式)|how kaine thinks/iu],
 ];
 

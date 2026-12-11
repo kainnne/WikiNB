@@ -7,6 +7,7 @@ loop:'<rect x="9" y="2" width="6" height="6" rx="2"/><rect x="2" y="16" width="6
 training:'<path d="m2 8 10-5 10 5-10 5zm4 3v6c4 3 8 3 12 0v-6m4-3v8"/>',
 portfolio:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 6.5h.1M10 6.5h.1M7 13h5m-5 3h9"/>',
 workstyle:'<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h5a4 4 0 0 1 4 4v5m-4-3 4 3 3-3"/>',
+routing:'<path d="M12 4v5m0 0-6 6v5m6-11 6 6v5m-15-3 3 3 3-3m6 0 3 3 3-3"/>',
 reader:'<path d="M4 3h13a3 3 0 0 1 3 3v15H7a3 3 0 0 1-3-3zm0 14a3 3 0 0 1 3-3h13M8 7h7m-7 3h5"/>',
 interview:'<path d="M3 4h13v9H8l-4 3v-3H3zm8 9v5h5l4 3v-3h1V9h-5"/>',
 airlock:'<path d="M3 21h18M5 21V3h12v18m-4-9h1"/><path d="M19 7q3 3 0 6"/>',

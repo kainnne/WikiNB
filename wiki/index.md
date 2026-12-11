@@ -14,6 +14,7 @@
 - [[Projects/Products/zwy-compute-platform]] — GB10 與地端搜尋、圖片辨識、語音生成
 - [[Projects/Products/zwy-antibully-bot]] — 在 LINE、Telegram、Discord 群組化解衝突的反霸凌聊天機器人
 - [[Projects/Workflow/loop-engineering]] — 開發迴圈、企業 AI 導入與內訓
+- [[Projects/Workflow/multi-model-routing]] — Kaine 怎麼分配 Claude 與 GPT、管理額度
 
 - [[Projects/project-overview]] — 目前公開的主要專案與能力總覽
 - [[Learning/kuse-ai-practical-course]] — Kuse AI 教育訓練課程
